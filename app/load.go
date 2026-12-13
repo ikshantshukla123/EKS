@@ -10,6 +10,7 @@
 // start burning CPU. It then re-fans-out every few seconds, so pods the HPA
 // adds mid-test are enrolled too. Load stops by expiry, so a lost coordinator
 // can never leave the cluster pinned.
+// test commit
 package main
 
 import (
