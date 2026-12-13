@@ -313,7 +313,7 @@ kubectl -n demo get endpointslice</code></pre>
       <tr><td>Cluster</td><td><code>eks-demo</code>, Kubernetes 1.37</td></tr>
       <tr><td>Region</td><td><code>ap-south-1</code> (Mumbai) — the console must be on this region or it looks empty</td></tr>
       <tr><td>Nodes</td><td>2 × <code>t3.medium</code>, zones <code>ap-south-1a</code> and <code>ap-south-1c</code>, in private subnets</td></tr>
-      <tr><td>App</td><td><code>orders-api</code> in namespace <code>demo</code>, image <code>v3</code></td></tr>
+      <tr><td>App</td><td><code>orders-api</code> in namespace <code>demo</code>, image <code>v3</code> (rollout demo goes v3 → v4)</td></tr>
       <tr><td>Service</td><td>ClusterIP <code>172.20.21.182</code>, port 80 → pod port 8080</td></tr>
       <tr><td>Autoscaler</td><td>2 to 8 pods, target 50% CPU</td></tr>
       <tr><td>Each pod</td><td>requests 100m CPU / 64Mi, limited to 250m / 128Mi</td></tr>
@@ -421,9 +421,52 @@ kubectl -n demo get pods</code></pre>
     <div class="num">6</div>
     <h3>Rolling update and rollback</h3>
     <div class="body">
-      <p>Back at 2 pods, run:</p>
-      <pre><code>./scripts/06-demo-rollout.sh
+      <p>Do this manually rather than with the script — you keep control, and it looks better. <strong>Set up three panes first.</strong></p>
+      <p><strong>Pane 1</strong> — watch pods change:</p>
+      <pre><code>kubectl -n demo get pods -w</code></pre>
+      <p><strong>Pane 2</strong> — the zero-downtime evidence. This must be running <em>before</em> you start:</p>
+      <pre><code>ALB=k8s-demo-ordersap-b60bfb9729-702045437.ap-south-1.elb.amazonaws.com
+while true; do curl -s -m 2 "http://$ALB/api/info" \
+  | grep -o '"version":"[^"]*"' || echo FAILED; sleep 0.5; done</code></pre>
+      <p><strong>Pane 3</strong> — where you type.</p>
+
+      <h4>Part 1 — the good rolling update</h4>
+      <pre><code>ECR=236280552090.dkr.ecr.ap-south-1.amazonaws.com/eks-demo/orders-api
+
+kubectl -n demo set image deploy/orders-api orders-api=$ECR:v4
+kubectl -n demo annotate deploy/orders-api \
+  kubernetes.io/change-cause="update to v4" --overwrite
+kubectl -n demo rollout status deploy/orders-api</code></pre>
+      <p>Pane 1: a third pod appears, goes <code>0/1</code> then <code>1/1</code>, then an old one terminates. Pane 2: <code>v3 v3 v4 v3 v4 v4</code> — and no FAILED lines.</p>
+      <div class="say">
+        <span class="lab">Say</span>
+        <p>"Watch the middle pane — not one failed request. A new pod starts, passes readiness, joins the load balancer, and only then is an old one terminated. <code>maxUnavailable: 0</code> guarantees capacity never dips."</p>
+      </div>
+
+      <h4>Part 2 — ship a broken release</h4>
+      <pre><code>kubectl -n demo set env deploy/orders-api BREAK_READINESS=true
+kubectl -n demo annotate deploy/orders-api \
+  kubernetes.io/change-cause="bad release: readiness broken" --overwrite
+kubectl -n demo rollout status deploy/orders-api --timeout=60s
+kubectl -n demo get pods</code></pre>
+      <p>It hangs, then reports <code>error: timed out waiting for the condition</code>, and the pod list shows the new pod stuck at <code>0/1 Running</code> while the old ones stay <code>1/1</code>.</p>
+      <div class="say">
+        <span class="lab">Say — your strongest line of the whole demo</span>
+        <p>"The broken pod is 0/1 — running, but never Ready, so it never joined the load balancer and never received a single request. Kubernetes refuses to kill a healthy pod to make room for one that isn't Ready, so the rollout just stalls. A bad deploy became a stuck deploy instead of an outage."</p>
+      </div>
+
+      <h4>Part 3 — roll back</h4>
+      <pre><code>kubectl -n demo rollout undo deploy/orders-api
+kubectl -n demo rollout status deploy/orders-api
 kubectl -n demo rollout history deploy/orders-api</code></pre>
+      <div class="say">
+        <span class="lab">Say</span>
+        <p>"Instant, because nothing is rebuilt — it just scales the previous ReplicaSet back up, and the old image is still cached on the node."</p>
+      </div>
+      <p>Stop pane 2 with Ctrl+C.</p>
+      <div class="warn">
+        <p><strong>Don't do both.</strong> <code>./scripts/06-demo-rollout.sh</code> performs these same three parts automatically. If you run the script first you'll already be on v4, and the manual <code>set image ...:v4</code> will do nothing visible. Pick one.</p>
+      </div>
       <div class="say">
         <span class="lab">Say — the single most important sentence</span>
         <p>"The broken release never takes traffic. Because <code>maxUnavailable</code> is 0, Kubernetes won't remove a working pod until a new one is Ready — and the broken one never becomes Ready, so the rollout simply stalls with the old version still serving. A bad deploy becomes a stuck deploy instead of an outage."</p>
@@ -433,6 +476,18 @@ kubectl -n demo rollout history deploy/orders-api</code></pre>
 
   <div class="step">
     <div class="num">7</div>
+    <h3>Monitoring and alerting</h3>
+    <div class="body">
+      <p>CloudWatch → Dashboards → <code>eks-demo-overview</code>, then CloudWatch → Alarms (all three should read <strong>OK</strong>).</p>
+      <div class="say">
+        <span class="lab">Say</span>
+        <p>"Container Insights gives me the metrics, but metrics nobody looks at aren't monitoring. So there are three alarms on an SNS topic with an email subscription. High CPU needs two consecutive periods, not one, because the autoscaler is expected to absorb a brief spike without paging anyone. There's an alarm on container restarts — self-healing working is good news, but repeated healing means the liveness probe is hiding a real bug. And one for a node leaving Ready. All of it is provisioned by <code>07-setup-monitoring.sh</code>, not clicked in the console."</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="num">8</div>
     <h3>Show it's genuinely on AWS</h3>
     <div class="body">
       <p>Console <strong>on Mumbai</strong>: EKS → <code>eks-demo</code>; EC2 → Instances; EC2 → Load Balancers; ECR → images; CloudWatch → Container Insights; IAM → Roles (search <code>eksctl-eks-demo</code> to show your four roles).</p>
@@ -440,7 +495,7 @@ kubectl -n demo rollout history deploy/orders-api</code></pre>
   </div>
 
   <div class="step">
-    <div class="num">8</div>
+    <div class="num">9</div>
     <h3>Close on cost and cleanup</h3>
     <div class="body">
       <div class="say">
@@ -587,6 +642,26 @@ kubectl -n demo rollout history deploy/orders-api</code></pre>
   <div class="qa">
     <p class="q">Did anything break while building this?</p>
     <p>Two things, and the debugging is the interesting part. First, my setup script installed metrics-server from the upstream manifest, but EKS 1.33+ ships it as a managed add-on — the apply collided and broke the metrics API, so the HPA showed <code>&lt;unknown&gt;</code> indefinitely. Second, a rolling update silently refused to roll: <code>kubectl get rs</code> showed the new ReplicaSet at <strong>DESIRED 1, CURRENT 0</strong>, meaning the pod was never created, so it was an <em>admission</em> failure rather than a scheduling one. <code>describe</code> revealed the Container Insights add-on injecting an instrumentation container that violated my own <code>restricted</code> pod security policy — two of my own features fighting each other.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">How does your CI/CD pipeline authenticate to AWS?</p>
+    <p>OIDC federation — no access key is stored in GitHub at all. GitHub mints a short-lived JWT for each workflow run; AWS verifies it against a registered identity provider and the role's trust policy pins the token's <code>sub</code> claim to my repository, so a workflow in anyone else's repo can't assume it even though the issuer is public. STS returns credentials that expire in an hour. The only thing in GitHub is the role ARN, which isn't a secret in any meaningful sense.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">What can that CI role actually do?</p>
+    <p>Deliberately very little. The common advice is to attach <code>AmazonEC2ContainerRegistryPowerUser</code>, but that grants push to every repository in the account — so instead the policy names my one ECR repository ARN, plus <code>eks:DescribeCluster</code> on my one cluster. Inside Kubernetes it gets an EKS access entry with <code>AmazonEKSEditPolicy</code> scoped to the <code>demo</code> namespace, so CI literally has no path to <code>kube-system</code>.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Is the pipeline fully working?</p>
+    <p>Be honest here. The test stage runs <code>go vet</code> and <code>go test</code> on every push and passes. The AWS side — identity provider, scoped role, access entry — is all provisioned by <code>08-setup-cicd.sh</code> and verified. I hit an issue wiring the final deploy credential and ran out of time before the demo, so the deploy stage hasn't completed a green run yet. The deployment strategy and rollback it performs are the same ones I demonstrated manually.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Why does the pipeline verify through the load balancer after deploying?</p>
+    <p>Because <code>kubectl rollout status</code> returning success only proves pods reached Ready — it says nothing about what the load balancer is actually serving, since ALB target registration lags behind pod readiness. The final step polls <code>/api/info</code> until it reports the deployed commit SHA, and rolls back if it never does. Otherwise the pipeline can report success while users still get the old version.</p>
   </div>
 
   <div class="qa">

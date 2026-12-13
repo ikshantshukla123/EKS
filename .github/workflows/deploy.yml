@@ -10,6 +10,12 @@ on:
   push:
     branches: [main]
     paths: ["app/**", "k8s/**", ".github/workflows/**"]
+  # Run the test stage on pull requests too, so a broken change is caught
+  # before it reaches main rather than after. The deploy jobs are guarded
+  # below so a PR never ships anything.
+  pull_request:
+    branches: [main]
+    paths: ["app/**", "k8s/**", ".github/workflows/**"]
   workflow_dispatch:
 
 permissions:
@@ -41,6 +47,7 @@ jobs:
 
   build-push:
     needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       image: ${{ steps.meta.outputs.image }}
@@ -75,6 +82,7 @@ jobs:
 
   deploy:
     needs: build-push
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment: production
     steps:
