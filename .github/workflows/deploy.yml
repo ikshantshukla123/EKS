@@ -4,6 +4,12 @@
 # Authentication is GitHub OIDC: no long-lived AWS keys are stored in this repo,
 # only the role ARN. Run scripts/08-setup-cicd.sh to create the identity
 # provider, the role and the EKS access entry. See README section 10.
+#
+# Note on the trust policy: GitHub issues the "sub" claim with immutable
+# numeric IDs embedded, e.g.
+#   repo:owner@188193958/REPO@1495223119:ref:refs/heads/main
+# rather than the repo:owner/REPO:... form most guides show. The setup script
+# accepts both, which is why it queries the GitHub API for the numeric IDs.
 name: build-and-deploy
 
 on:
