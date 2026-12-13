@@ -179,10 +179,19 @@ Normal   Killing    42s                kubelet  Container orders-api failed live
 ```
 Note `x3` — `failureThreshold: 3` means three consecutive failures before the kubelet acts, which is why the restart lands ~30s after the probe starts failing rather than immediately.
 
-## 8. Monitoring
-- **CloudWatch → Container Insights** shows cluster, node, pod and container CPU and memory dashboards.
-- **CloudWatch Logs:** `/aws/containerinsights/eks-demo/application` holds the app logs, and `/aws/eks/eks-demo/cluster` holds the control-plane logs (api, audit, authenticator).
-- Optional alarm: Container Insights metric `pod_cpu_utilization` > 70% for 2 periods → SNS email.
+## 8. Monitoring and alerting
+Metrics nobody looks at are not monitoring, so this covers both halves. `./scripts/07-setup-monitoring.sh you@example.com` provisions all of it as code.
+
+- **Container Insights** — cluster, node, pod and container CPU and memory.
+- **Custom dashboard** `eks-demo-overview` — running pods against CPU utilisation with the 50% HPA target drawn as an annotation, container restarts, node resources, and cluster health on one screen.
+- **CloudWatch Logs** — `/aws/containerinsights/eks-demo/application` for app logs, `/aws/eks/eks-demo/cluster` for control-plane logs (api, audit, authenticator).
+- **Three alarms**, all notifying an SNS topic with an email subscription:
+
+| Alarm | Fires when | Why that threshold |
+|---|---|---|
+| `eks-demo-orders-api-high-cpu` | pod CPU > 70% for **2** consecutive minutes | Two periods, not one, so a brief spike doesn't page anyone — the HPA is expected to absorb those itself |
+| `eks-demo-orders-api-container-restarts` | any container restart | Self-healing working is good news, but repeated healing means the liveness probe is masking a real bug |
+| `eks-demo-failed-nodes` | a node leaves `Ready` | The node group replaces it automatically, but capacity is reduced until it does |
 
 ## 9. Cost estimate (ap-south-1, on-demand; check the figures in the AWS Pricing Calculator)
 | Item | Approx. hourly |
@@ -195,9 +204,19 @@ Note `x3` — `failureThreshold: 3` means three consecutive failures before the 
 
 Every resource is tagged `project=eks-microservice-demo`. Run `99-teardown.sh` right after the demo.
 
-## 10. CI/CD (bonus)
-`.github/workflows/deploy.yml` runs these stages on every push to `main`: `go test` → build the image tagged with the git SHA → push to ECR → `kubectl set image` → `rollout status` → **automatic `rollout undo` if the rollout fails**.
-Setup: create an IAM OIDC identity provider for `token.actions.githubusercontent.com`. Then create a role that trusts your repo and allows ECR push and `eks:DescribeCluster`. Grant that role cluster access with an EKS access entry, then save its ARN as the repo secret `AWS_DEPLOY_ROLE_ARN`.
+## 10. CI/CD pipeline
+`.github/workflows/deploy.yml` runs on every push to `main`: `go vet` and `go test` → build the image tagged with the git SHA → push to ECR → `kubectl set image` → `rollout status` → **automatic `rollout undo` if the rollout fails**. Artifacts are versioned by commit SHA, so every deploy is traceable to a commit and the ECR repository is set to immutable tags.
+
+**No long-lived AWS keys are stored in GitHub.** Authentication uses OIDC federation: GitHub mints a short-lived token for the workflow run, AWS verifies it against the registered identity provider, and issues temporary credentials. The setup is in `scripts/08-setup-cicd.sh`, which creates:
+
+| Resource | Purpose |
+|---|---|
+| IAM OIDC provider for `token.actions.githubusercontent.com` | Lets AWS trust tokens minted by GitHub Actions |
+| Role `github-actions-eks-demo` | Assumed only by workflows in this repo, enforced by a `sub` condition on the trust policy |
+| Inline policy | ECR push limited to **this one repository**, plus `eks:DescribeCluster` on **this one cluster** |
+| EKS access entry | `AmazonEKSEditPolicy` scoped to the **`demo` namespace only**, so CI cannot touch `kube-system` |
+
+The only thing stored in GitHub is the role ARN, as the repo secret `AWS_DEPLOY_ROLE_ARN` — not a credential, and useless to anyone outside this repo because the trust policy pins the `sub` claim.
 
 ## 11. Troubleshooting
 - **Pods `ImagePullBackOff` / `exec format error`:** you built on an ARM Mac without `--platform linux/amd64`. The script already sets it.
