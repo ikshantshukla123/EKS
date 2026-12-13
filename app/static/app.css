@@ -1,0 +1,416 @@
+/* orders-api cluster board
+   Built to be read from across a room during a live demo: one voice (monospace,
+   tabular figures), state carried by colour, and motion reserved for the two
+   moments that matter - a pod appearing and a container restarting. */
+
+:root {
+  --ink:   #0e1419;  /* board ground, cold rather than tinted black */
+  --panel: #141d24;
+  --raise: #1a252d;
+  --seam:  #24323b;
+  --bone:  #e6edf1;
+  --haze:  #7e939f;
+  --dim:   #54666f;
+
+  --mint:  #4fd1a5;  /* ready / healthy */
+  --amber: #f2b134;  /* starting, loaded, scaling */
+  --red:   #ff5f56;  /* restarted / failed */
+
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --gap: 18px;
+}
+
+* { box-sizing: border-box; }
+
+html { background: var(--ink); }
+
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--bone);
+  font: 13px/1.5 var(--mono);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2 { margin: 0; font-weight: 500; }
+
+h2 {
+  font-size: 11px;
+  color: var(--haze);
+  letter-spacing: .04em;
+  margin-bottom: 12px;
+}
+
+code { font: inherit; }
+
+/* ---------- header rail ---------- */
+
+.rail {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--seam);
+  background: var(--panel);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  flex-wrap: wrap;
+}
+
+.rail-id { display: flex; align-items: baseline; gap: 10px; }
+
+.svc { font-size: 17px; letter-spacing: -.01em; }
+
+.chip {
+  border: 1px solid var(--seam);
+  border-radius: 2px;
+  padding: 2px 7px;
+  font-size: 11px;
+  color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 9%, transparent);
+}
+
+.rail-live {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--haze);
+  font-size: 11px;
+}
+
+.pulse {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--mint) 55%, transparent);
+  animation: beat 2s ease-out infinite;
+}
+.pulse.stale { background: var(--red); animation: none; }
+
+@keyframes beat {
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--mint) 55%, transparent); }
+  70%  { box-shadow: 0 0 0 7px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+.rail-meta { color: var(--dim); font-size: 11px; }
+
+/* ---------- board ---------- */
+
+.board {
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: var(--gap) 22px 40px;
+  display: grid;
+  gap: var(--gap);
+}
+
+/* ---------- hero: the replica strip ---------- */
+
+.hero {
+  background: var(--panel);
+  border: 1px solid var(--seam);
+  border-radius: 3px;
+  padding: 22px 24px 18px;
+}
+
+.hero-head { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+
+h1 { display: flex; align-items: baseline; gap: 9px; }
+
+.count {
+  font-size: 42px;
+  line-height: 1;
+  letter-spacing: -.03em;
+  color: var(--mint);
+}
+.count-of  { font-size: 13px; color: var(--dim); }
+.count-max { font-size: 23px; color: var(--haze); }
+
+.hero-sub {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--haze);
+  max-width: 62ch;
+}
+
+/* Each block is one pod; dashed slots are autoscaler headroom. */
+.strip {
+  display: flex;
+  gap: 7px;
+  align-items: flex-end;
+  height: 104px;
+  margin: 20px 0 6px;
+}
+
+.slot {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 124px;      /* cells, not panels - keeps the strip readable at any replica count */
+  height: 100%;
+  border-radius: 2px;
+  position: relative;
+}
+
+.slot-empty {
+  border: 1px dashed var(--seam);
+  height: 38%;
+}
+
+.slot-pod {
+  background: linear-gradient(180deg, var(--raise), #121a20);
+  border: 1px solid var(--seam);
+  border-top: 2px solid var(--mint);   /* the state colour lives on the cap */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: land .34s cubic-bezier(.2, .9, .3, 1);
+}
+
+/* The CPU bar gets its own area so it can never run across the pod name. */
+.slot-fill { position: relative; flex: 1; min-height: 0; }
+
+.slot-label {
+  flex: none;
+  padding: 5px 7px 6px;
+  background: var(--panel);
+  border-top: 1px solid var(--seam);
+}
+.slot-pod[data-state="starting"]    { border-top-color: var(--amber); }
+.slot-pod[data-state="unready"]     { border-top-color: var(--red); }
+.slot-pod[data-state="terminating"] { opacity: .4; border-top-color: var(--dim); }
+.slot-pod[data-self="1"]            { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mint) 30%, transparent); }
+
+/* CPU fill rises from the floor of the block, drawn against the 250m limit.
+   Kept faint so the pod name stays legible when a pod is fully saturated;
+   the bright cap line is what the eye tracks. */
+.slot-cpu {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  background: color-mix(in srgb, var(--amber) 7%, transparent);
+  border-top: 2px solid color-mix(in srgb, var(--amber) 70%, transparent);
+  transition: height .6s ease;
+  pointer-events: none;
+}
+
+.slot-tag {
+  display: block;
+  font-size: 10px;
+  color: var(--haze);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slot-zone { display: block; font-size: 10px; color: var(--dim); }
+
+.slot-pod.jolt { animation: jolt .7s ease; }
+
+@keyframes land {
+  from { transform: scaleY(.25); opacity: 0; transform-origin: bottom; }
+  to   { transform: scaleY(1);   opacity: 1; transform-origin: bottom; }
+}
+
+@keyframes jolt {
+  0%, 100% { border-top-color: var(--mint); background-color: transparent; }
+  25%      { border-top-color: var(--red);  background-color: color-mix(in srgb, var(--red) 22%, transparent); }
+  75%      { border-top-color: var(--red);  background-color: color-mix(in srgb, var(--red) 10%, transparent); }
+}
+
+/* ---------- timeline ---------- */
+
+.timeline { margin-top: 10px; border-top: 1px solid var(--seam); padding-top: 12px; }
+
+#chart { width: 100%; height: 120px; display: block; }
+
+.legend {
+  display: flex;
+  gap: 18px;
+  font-size: 11px;
+  color: var(--dim);
+  margin-top: 6px;
+}
+.legend span { display: flex; align-items: center; gap: 6px; }
+
+.sw { width: 12px; height: 2px; display: inline-block; }
+.sw-mint  { background: var(--mint); }
+.sw-amber { background: var(--amber); }
+.sw-dash  { background: repeating-linear-gradient(90deg, var(--dim) 0 3px, transparent 3px 6px); }
+
+/* ---------- instrument panels ---------- */
+
+.panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(265px, 1fr));
+  gap: var(--gap);
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--seam);
+  border-radius: 3px;
+  padding: 16px 18px;
+}
+
+.gauge-read { display: flex; align-items: baseline; gap: 8px; }
+.gauge-read span:first-child { font-size: 23px; color: var(--bone); }
+.gauge-unit { font-size: 11px; color: var(--dim); }
+
+.gauge-track {
+  position: relative;
+  height: 6px;
+  background: var(--raise);
+  border-radius: 1px;
+  margin: 12px 0 14px;
+  overflow: hidden;
+}
+
+.gauge-fill {
+  height: 100%;
+  width: 0;
+  background: var(--mint);
+  transition: width .6s ease, background-color .3s;
+}
+.gauge-fill.over { background: var(--amber); }
+
+.gauge-target {
+  position: absolute;
+  top: -3px; bottom: -3px;
+  width: 1px;
+  background: var(--bone);
+  left: 0;
+  transition: left .3s;
+}
+
+.kv { display: flex; gap: 20px; margin: 0; flex-wrap: wrap; }
+.kv-stack { flex-direction: column; gap: 7px; }
+.kv-stack > div { display: flex; justify-content: space-between; gap: 14px; }
+.kv dt { font-size: 11px; color: var(--dim); margin-bottom: 2px; }
+.kv dd { margin: 0; font-size: 13px; }
+
+.note, .cause, .result {
+  margin: 12px 0 0;
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--haze);
+  min-height: 1em;
+}
+.cause { color: var(--dim); border-left: 2px solid var(--seam); padding-left: 9px; }
+
+.nodes { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+.nodes li { display: flex; align-items: baseline; gap: 9px; }
+.nodes .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--mint); flex: none; }
+.nodes .dot.down { background: var(--red); }
+.nodes .nn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nodes .nz { color: var(--haze); font-size: 11px; margin-left: auto; flex: none; }
+
+/* ---------- pods table ---------- */
+
+.pods-wrap, .controls, .log-wrap {
+  background: var(--panel);
+  border: 1px solid var(--seam);
+  border-radius: 3px;
+  padding: 16px 18px;
+}
+
+.table-scroll { overflow-x: auto; }
+
+table.pods { width: 100%; border-collapse: collapse; font-size: 12px; min-width: 740px; }
+
+.pods th {
+  text-align: left;
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--dim);
+  padding: 0 10px 8px 0;
+  border-bottom: 1px solid var(--seam);
+}
+.pods td { padding: 8px 10px 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--seam) 55%, transparent); }
+.pods tr:last-child td { border-bottom: 0; }
+.pods .num { text-align: right; padding-right: 18px; }
+.pods tbody tr[data-dim="1"] { opacity: .45; }
+.pods .pod-name { color: var(--bone); }
+.pods .is-self { color: var(--mint); }
+.pods .warn { color: var(--amber); }
+.pods .bad  { color: var(--red); }
+.pods .ok   { color: var(--mint); }
+.pods .muted { color: var(--dim); }
+
+/* ---------- controls ---------- */
+
+.buttons { display: flex; gap: 10px; flex-wrap: wrap; }
+
+.btn {
+  flex: 1 1 210px;
+  text-align: left;
+  display: block;
+  background: var(--raise);
+  color: var(--bone);
+  border: 1px solid var(--seam);
+  border-radius: 2px;
+  padding: 11px 13px;
+  font: 13px/1.4 var(--mono);
+  cursor: pointer;
+  transition: border-color .15s, background-color .15s;
+}
+.btn small {
+  display: block;
+  font-family: var(--sans);
+  font-size: 11px;
+  color: var(--dim);
+  margin-top: 4px;
+}
+.btn:hover:not(:disabled) { background: #1f2c35; border-color: var(--dim); }
+.btn:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn-amber:hover:not(:disabled) { border-color: var(--amber); }
+.btn-red:hover:not(:disabled)   { border-color: var(--red); }
+
+/* ---------- event log ---------- */
+
+.log { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; font-size: 12px; }
+.log li { display: flex; gap: 12px; padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, var(--seam) 45%, transparent); }
+.log li:last-child { border-bottom: 0; }
+.log time { color: var(--dim); flex: none; }
+.log .ev-up   { color: var(--mint); }
+.log .ev-warn { color: var(--amber); }
+.log .ev-bad  { color: var(--red); }
+.log .ev-info { color: var(--haze); }
+.log .empty { color: var(--dim); }
+
+/* ---------- footer ---------- */
+
+.foot {
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 0 22px 28px;
+  display: flex;
+  gap: var(--gap);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--dim);
+}
+.foot code { color: var(--haze); }
+
+/* ---------- responsive / preferences ---------- */
+
+@media (max-width: 640px) {
+  .board { padding: 12px 12px 30px; }
+  .hero { padding: 16px; }
+  .count { font-size: 32px; }
+  .strip { height: 66px; }
+  .slot-zone { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+  }
+}

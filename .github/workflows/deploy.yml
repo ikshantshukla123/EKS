@@ -1,0 +1,70 @@
+# CI/CD: test -> build -> push to ECR (tag = short git SHA) -> rolling update on EKS -> auto-rollback on failure.
+# Uses GitHub OIDC (no long-lived AWS keys stored in GitHub). Setup steps are in README section "CI/CD (bonus)".
+name: build-and-deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "k8s/**", ".github/workflows/**"]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ap-south-1
+  CLUSTER_NAME: eks-demo
+  ECR_REPO: eks-demo/orders-api
+  NAMESPACE: demo
+  APP: orders-api
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24" }
+      - run: cd app && go vet ./... && go test -v ./...
+
+  build-push:
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - id: meta
+        run: echo "image=${{ steps.ecr.outputs.registry }}/${ECR_REPO}:${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - run: |
+          docker build --build-arg APP_VERSION=${GITHUB_SHA::7} -t "${{ steps.meta.outputs.image }}" app/
+          docker push "${{ steps.meta.outputs.image }}"
+
+  deploy:
+    needs: build-push
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - run: aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
+      - name: Rolling update
+        run: |
+          kubectl -n "$NAMESPACE" set image deploy/"$APP" "$APP"="${{ needs.build-push.outputs.image }}"
+          kubectl -n "$NAMESPACE" annotate deploy/"$APP" kubernetes.io/change-cause="ci ${GITHUB_SHA::7}" --overwrite
+      - name: Verify, rollback on failure
+        run: |
+          if ! kubectl -n "$NAMESPACE" rollout status deploy/"$APP" --timeout=180s; then
+            echo "Rollout failed - rolling back"
+            kubectl -n "$NAMESPACE" rollout undo deploy/"$APP"
+            exit 1
+          fi

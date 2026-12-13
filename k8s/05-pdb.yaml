@@ -1,0 +1,11 @@
+# Keeps at least 1 pod up during voluntary disruptions (node drain, node group upgrade).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: orders-api
+  namespace: demo
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: orders-api

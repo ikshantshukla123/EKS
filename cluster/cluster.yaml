@@ -1,0 +1,58 @@
+# eksctl ClusterConfig -> eksctl turns this into CloudFormation stacks (IaC).
+# Creates: VPC across multiple AZs (public + private subnets), EKS control plane,
+# a managed node group in PRIVATE subnets, OIDC provider + IRSA role for the ALB controller.
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+
+metadata:
+  name: eks-demo
+  region: ap-south-1          # Mumbai. Change here AND in scripts/env.sh if needed.
+  tags:
+    project: eks-microservice-demo
+    owner: harshit
+    env: exam
+
+vpc:
+  cidr: 10.20.0.0/16
+  nat:
+    gateway: Single           # one NAT to save cost (HighlyAvailable = one per AZ for prod)
+  clusterEndpoints:
+    publicAccess: true
+    privateAccess: true
+
+iam:
+  withOIDC: true              # needed for IRSA (IAM Roles for Service Accounts)
+  serviceAccounts:
+    - metadata:
+        name: aws-load-balancer-controller
+        namespace: kube-system
+      wellKnownPolicies:
+        awsLoadBalancerController: true   # least-privilege policy only for this SA
+
+managedNodeGroups:
+  - name: ng-general
+    instanceType: t3.medium
+    minSize: 2
+    desiredCapacity: 2
+    maxSize: 4
+    volumeSize: 20
+    volumeEncrypted: true     # EBS encryption at rest
+    privateNetworking: true   # nodes get no public IPs
+    disableIMDSv1: true       # IMDSv2 only
+    labels:
+      role: general
+    tags:
+      project: eks-microservice-demo
+    iam:
+      withAddonPolicies:
+        cloudWatch: true      # lets Container Insights agent ship metrics/logs
+
+addons:
+  - name: vpc-cni
+  - name: coredns
+  - name: kube-proxy
+
+cloudWatch:
+  clusterLogging:
+    enableTypes: ["api", "audit", "authenticator"]
+    logRetentionInDays: 7

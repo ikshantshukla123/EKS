@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders-api
+  namespace: demo
+  labels:
+    app: orders-api
+spec:
+  type: ClusterIP          # internal; exposed to the internet via the ALB Ingress
+  selector:
+    app: orders-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

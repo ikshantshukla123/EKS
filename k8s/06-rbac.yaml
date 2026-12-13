@@ -1,0 +1,68 @@
+# The dashboard built into orders-api reads live cluster state, so the pod needs
+# an identity with read-only access. This is Kubernetes RBAC (in-cluster
+# authorisation), which is a separate layer from IRSA/IAM (AWS authorisation).
+#
+# Scope: read-only, and namespaced wherever possible. Nodes are a cluster-scoped
+# resource, so showing which AZ each pod landed in needs a ClusterRole - limited
+# to get/list/watch on nodes and nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: orders-api
+  namespace: demo
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: orders-api-read
+  namespace: demo
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: orders-api-read
+  namespace: demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: orders-api-read
+subjects:
+  - kind: ServiceAccount
+    name: orders-api
+    namespace: demo
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: orders-api-node-read
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: orders-api-node-read
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: orders-api-node-read
+subjects:
+  - kind: ServiceAccount
+    name: orders-api
+    namespace: demo

@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo
+  labels:
+    # Pod Security Admission: reject privileged / root pods in this namespace
+    pod-security.kubernetes.io/enforce: restricted

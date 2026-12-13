@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders-api
+  namespace: demo
+  labels:
+    app: orders-api
+spec:
+  replicas: 2                       # HPA takes over after deploy
+  revisionHistoryLimit: 10          # keeps old ReplicaSets -> enables `kubectl rollout undo`
+  progressDeadlineSeconds: 120      # rollout marked failed if new pods never become Ready
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1                   # add 1 new pod at a time
+      maxUnavailable: 0             # never drop below desired count -> zero downtime
+  selector:
+    matchLabels:
+      app: orders-api
+  template:
+    metadata:
+      labels:
+        app: orders-api
+    spec:
+      serviceAccountName: orders-api   # RBAC identity the dashboard reads the API with
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      # spread replicas across Availability Zones for HA
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: orders-api
+      containers:
+        - name: orders-api
+          image: __IMAGE__          # replaced by scripts/03-deploy.sh
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: BREAK_READINESS
+              value: "false"
+            # Downward API: the pod learns its own identity, which the dashboard
+            # uses to highlight "the pod that served you" and to skip itself
+            # when fanning load out to siblings.
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: POD_IP
+              valueFrom: { fieldRef: { fieldPath: status.podIP } }
+            - name: NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+            - name: DEMO_MODE
+              value: "true"            # set false to disable the destructive demo endpoints
+          resources:
+            requests:               # HPA % is calculated against requests
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          # timeoutSeconds is deliberately above the default of 1: during the HPA
+          # load test the container sits at its CPU limit and is cgroup-throttled,
+          # so a 1s probe timeout can fail on a perfectly healthy pod and cause a
+          # restart that looks like a real fault.
+          readinessProbe:           # gate traffic: pod only gets requests when Ready
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+          livenessProbe:            # self-healing: kubelet restarts container if this fails
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

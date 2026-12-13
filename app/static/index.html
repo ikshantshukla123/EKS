@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>orders-api · cluster board</title>
+<meta name="description" content="Live view of the orders-api deployment on Amazon EKS: pods, autoscaler, rollout state.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230E1419'/><rect x='6' y='14' width='4' height='12' fill='%234FD1A5'/><rect x='13' y='9' width='4' height='17' fill='%234FD1A5'/><rect x='20' y='17' width='4' height='9' fill='%23F2B134'/></svg>">
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+
+<header class="rail">
+  <div class="rail-id">
+    <span class="svc">orders-api</span>
+    <span class="chip" id="chip-version">—</span>
+  </div>
+  <div class="rail-live">
+    <span class="pulse" id="pulse" aria-hidden="true"></span>
+    <span id="freshness">connecting</span>
+  </div>
+  <div class="rail-meta" id="rail-meta">eks-demo</div>
+</header>
+
+<main class="board">
+
+  <!-- Hero: one block per pod. Empty slots show autoscaler headroom. -->
+  <section class="hero" aria-labelledby="hero-h">
+    <div class="hero-head">
+      <h1 id="hero-h">
+        <span class="count" id="count-ready">·</span><span class="count-of">of</span><span class="count-max" id="count-max">·</span>
+      </h1>
+      <p class="hero-sub" id="hero-sub">Waiting for the first reading from the cluster.</p>
+    </div>
+
+    <div class="strip" id="strip" role="img" aria-label="Running pods"></div>
+
+    <div class="timeline">
+      <svg id="chart" viewBox="0 0 900 150" preserveAspectRatio="none" role="img"
+           aria-label="Replica count and CPU utilisation over the last few minutes"></svg>
+      <div class="legend">
+        <span><i class="sw sw-mint"></i>replicas</span>
+        <span><i class="sw sw-amber"></i>CPU vs request</span>
+        <span><i class="sw sw-dash"></i>autoscaler target</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Instruments -->
+  <section class="panels">
+    <article class="panel" aria-labelledby="p-hpa">
+      <h2 id="p-hpa">Autoscaler</h2>
+      <div class="gauge">
+        <div class="gauge-read"><span id="hpa-current">—</span><span class="gauge-unit">% of CPU request</span></div>
+        <div class="gauge-track">
+          <div class="gauge-fill" id="hpa-fill"></div>
+          <div class="gauge-target" id="hpa-target-mark"></div>
+        </div>
+        <dl class="kv">
+          <div><dt>Target</dt><dd id="hpa-target">—</dd></div>
+          <div><dt>Range</dt><dd id="hpa-range">—</dd></div>
+          <div><dt>Wants</dt><dd id="hpa-desired">—</dd></div>
+        </dl>
+      </div>
+      <p class="note" id="hpa-note"></p>
+    </article>
+
+    <article class="panel" aria-labelledby="p-rollout">
+      <h2 id="p-rollout">Rollout</h2>
+      <dl class="kv kv-stack">
+        <div><dt>Revision</dt><dd id="ro-rev">—</dd></div>
+        <div><dt>Updated</dt><dd id="ro-updated">—</dd></div>
+        <div><dt>Available</dt><dd id="ro-avail">—</dd></div>
+        <div><dt>Strategy</dt><dd id="ro-strategy">—</dd></div>
+      </dl>
+      <p class="cause" id="ro-cause"></p>
+    </article>
+
+    <article class="panel" aria-labelledby="p-nodes">
+      <h2 id="p-nodes">Nodes</h2>
+      <ul class="nodes" id="nodes"></ul>
+    </article>
+  </section>
+
+  <!-- Pods -->
+  <section class="pods-wrap" aria-labelledby="p-pods">
+    <h2 id="p-pods">Pods</h2>
+    <div class="table-scroll">
+      <table class="pods">
+        <thead>
+          <tr>
+            <th>Pod</th><th>Node</th><th>Zone</th><th>Version</th>
+            <th class="num">CPU</th><th class="num">Memory</th>
+            <th class="num">Restarts</th><th class="num">Age</th><th>State</th>
+          </tr>
+        </thead>
+        <tbody id="pod-rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Controls -->
+  <section class="controls" aria-labelledby="p-ctl">
+    <h2 id="p-ctl">Run a demo</h2>
+    <div class="buttons">
+      <button type="button" id="btn-load" class="btn btn-amber">
+        Drive CPU load<small>every pod burns CPU for 3 min — the autoscaler responds</small>
+      </button>
+      <button type="button" id="btn-stop" class="btn">
+        Stop load<small>utilisation drops, replicas scale back in</small>
+      </button>
+      <button type="button" id="btn-kill" class="btn btn-red">
+        Break a pod's health check<small>the kubelet restarts the container</small>
+      </button>
+    </div>
+    <p class="result" id="ctl-result" role="status"></p>
+  </section>
+
+  <!-- Event log -->
+  <section class="log-wrap" aria-labelledby="p-log">
+    <h2 id="p-log">What changed</h2>
+    <ol class="log" id="log" aria-live="polite"></ol>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <span>Served by <code id="foot-pod">—</code></span>
+  <span id="foot-note">Reading the Kubernetes API with a read-only service account.</span>
+</footer>
+
+<script src="/assets/app.js"></script>
+</body>
+</html>
