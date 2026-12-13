@@ -1,0 +1,26 @@
+CI/CD pipeline evidence - Mon Dec 14 01:22:19 IST 2026
+Repo: github.com/ikshantshukla123/EKS   Run #6, commit 9cd77fa
+
+== Image built and pushed by the pipeline ==
+--------------------------------------------------------------
+|                       DescribeImages                       |
++-----------------------------------+------------+-----------+
+|             pushedAt              | sizeBytes  |    tag    |
++-----------------------------------+------------+-----------+
+|  2026-12-14T01:17:50.362000+05:30 |  3500406   |  9cd77fa  |
++-----------------------------------+------------+-----------+
+== Deployment updated by the pipeline ==
+image:        236280552090.dkr.ecr.ap-south-1.amazonaws.com/eks-demo/orders-api:9cd77fa
+change-cause: ci 9cd77fa
+
+== Verified through the ALB by the pipeline's own check ==
+{"healthy":true,"load":false,"node":"ip-10-20-120-22.ap-south-1.compute.internal","pod":"orders-api-5898b97fdc-pr8kk","ready":true,"service":"orders-api","uptime":"4m8s","version":"9cd77fa"}
+
+
+== Rollout history ==
+8         bad release: readiness broken
+9         update to v2
+10        v3: stop request also stands the coordinator down
+11        demo baseline v3
+12        ci 9cd77fa
+

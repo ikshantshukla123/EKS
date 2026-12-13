@@ -163,6 +163,23 @@ Step 3  kubectl rollout undo     recovered
 ```
 `maxUnavailable: 0` plus readiness gating means the broken version never takes traffic — the rollout stalls instead of causing an outage. Requests through the ALB during the whole exercise (`docs/rollout-traffic-sample.log`): **18 × v1, 114 × v2, 2 failed**. The two failures were 2-second `curl` timeouts around ALB target registration rather than confirmed 5xx responses, so the honest claim is *132 of 134 requests served across two version changes*, not perfect zero-downtime.
 
+### CI/CD pipeline — `docs/cicd-evidence.log`
+A push to `main` (commit `9cd77fa`) ran the full pipeline with no human involvement:
+```
+ECR          9cd77fa pushed by the pipeline, 3.5 MB
+Deployment   .../orders-api:9cd77fa
+change-cause ci 9cd77fa            <- written by CI, not by hand
+revision 12  ci 9cd77fa
+ALB serving  {"version":"9cd77fa", "ready":true}
+```
+The last line is the pipeline's own verification step: a green `kubectl rollout status` only proves pods reached Ready, so the workflow polls `/api/info` through the load balancer until it reports the deployed SHA, and rolls back if it never does.
+
+**One gotcha worth recording.** The deploy role initially failed with `Not authorized to perform sts:AssumeRoleWithWebIdentity` despite a trust policy matching every published example. CloudTrail revealed the real subject claim:
+```
+repo:ikshantshukla123@188193958/EKS@1495223119:ref:refs/heads/main
+```
+GitHub embeds immutable numeric owner and repository IDs, not the `repo:owner/name:...` form the AWS and GitHub quickstarts show, so the `StringLike` pattern never matched. `scripts/08-setup-cicd.sh` now trusts both forms.
+
 ### Self-healing — `docs/self-healing-evidence.log`
 Kubernetes self-heals at two different layers, and the demo shows both.
 

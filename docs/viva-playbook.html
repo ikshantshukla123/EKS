@@ -313,7 +313,7 @@ kubectl -n demo get endpointslice</code></pre>
       <tr><td>Cluster</td><td><code>eks-demo</code>, Kubernetes 1.37</td></tr>
       <tr><td>Region</td><td><code>ap-south-1</code> (Mumbai) — the console must be on this region or it looks empty</td></tr>
       <tr><td>Nodes</td><td>2 × <code>t3.medium</code>, zones <code>ap-south-1a</code> and <code>ap-south-1c</code>, in private subnets</td></tr>
-      <tr><td>App</td><td><code>orders-api</code> in namespace <code>demo</code>, image <code>v3</code> (rollout demo goes v3 → v4)</td></tr>
+      <tr><td>App</td><td><code>orders-api</code> in namespace <code>demo</code>, running image <code>9cd77fa</code> — <strong>deployed by the CI pipeline</strong>. Rollout demo goes from that to <code>v4</code>.</td></tr>
       <tr><td>Service</td><td>ClusterIP <code>172.20.21.182</code>, port 80 → pod port 8080</td></tr>
       <tr><td>Autoscaler</td><td>2 to 8 pods, target 50% CPU</td></tr>
       <tr><td>Each pod</td><td>requests 100m CPU / 64Mi, limited to 250m / 128Mi</td></tr>
@@ -433,7 +433,7 @@ while true; do curl -s -m 2 "http://$ALB/api/info" \
       <h4>Part 1 — the good rolling update</h4>
       <pre><code>ECR=236280552090.dkr.ecr.ap-south-1.amazonaws.com/eks-demo/orders-api
 
-kubectl -n demo set image deploy/orders-api orders-api=$ECR:v4
+kubectl -n demo set image deploy/orders-api orders-api=$ECR:v4   # from the CI-deployed SHA
 kubectl -n demo annotate deploy/orders-api \
   kubernetes.io/change-cause="update to v4" --overwrite
 kubectl -n demo rollout status deploy/orders-api</code></pre>
@@ -488,6 +488,25 @@ kubectl -n demo rollout history deploy/orders-api</code></pre>
 
   <div class="step">
     <div class="num">8</div>
+    <h3>The CI/CD pipeline</h3>
+    <div class="body">
+      <p>Open <strong>github.com/ikshantshukla123/EKS/actions</strong> and show the green run, then the three jobs inside it.</p>
+      <p>Then prove it reached the cluster:</p>
+      <pre><code>kubectl -n demo get deploy orders-api \
+  -o jsonpath='{.metadata.annotations.kubernetes\.io/change-cause}'
+<span class="cmt"># ci 9cd77fa  <- written by the pipeline, not by me</span>
+
+kubectl -n demo rollout history deploy/orders-api | tail -3</code></pre>
+      <div class="say">
+        <span class="lab">Say</span>
+        <p>"A push to main runs the tests, builds the image, tags it with the commit SHA, pushes to ECR and performs a rolling update — then verifies through the load balancer that the new SHA is actually serving before it reports success. A green <code>rollout status</code> alone would only prove pods became Ready, which isn't the same thing."</p>
+        <p>"There's no AWS key in GitHub. It uses OIDC federation: GitHub mints a short-lived token per run, AWS verifies it against a registered identity provider, and the trust policy pins the token's subject claim to this repository. The role can push to one ECR repository and edit one Kubernetes namespace — nothing else."</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="num">9</div>
     <h3>Show it's genuinely on AWS</h3>
     <div class="body">
       <p>Console <strong>on Mumbai</strong>: EKS → <code>eks-demo</code>; EC2 → Instances; EC2 → Load Balancers; ECR → images; CloudWatch → Container Insights; IAM → Roles (search <code>eksctl-eks-demo</code> to show your four roles).</p>
@@ -495,7 +514,7 @@ kubectl -n demo rollout history deploy/orders-api</code></pre>
   </div>
 
   <div class="step">
-    <div class="num">9</div>
+    <div class="num">10</div>
     <h3>Close on cost and cleanup</h3>
     <div class="body">
       <div class="say">
@@ -656,7 +675,14 @@ kubectl -n demo rollout history deploy/orders-api</code></pre>
 
   <div class="qa">
     <p class="q">Is the pipeline fully working?</p>
-    <p>Be honest here. The test stage runs <code>go vet</code> and <code>go test</code> on every push and passes. The AWS side — identity provider, scoped role, access entry — is all provisioned by <code>08-setup-cicd.sh</code> and verified. I hit an issue wiring the final deploy credential and ran out of time before the demo, so the deploy stage hasn't completed a green run yet. The deployment strategy and rollback it performs are the same ones I demonstrated manually.</p>
+    <p>Yes — end to end. A push to main runs <code>go vet</code> and <code>go test</code>, builds the image, pushes it to ECR tagged with the commit SHA, performs a rolling update on EKS, then verifies through the load balancer that the new SHA is actually being served before declaring success. The currently running pods were deployed by the pipeline, not by me: the Deployment's change-cause reads <code>ci 9cd77fa</code>.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Tell me about a problem you had to debug.</p>
+    <p>The deploy role kept failing with <code>Not authorized to perform sts:AssumeRoleWithWebIdentity</code>, and the trust policy matched every published example. Rather than keep guessing I went to CloudTrail, which showed the actual subject claim GitHub was sending:</p>
+    <p><code>repo:ikshantshukla123@188193958/EKS@1495223119:ref:refs/heads/main</code></p>
+    <p>GitHub embeds immutable numeric owner and repository IDs in the claim, not the <code>repo:owner/name:...</code> form that the AWS and GitHub quickstarts both show — so my <code>StringLike</code> pattern never matched. The IDs are immutable by design, so renaming a repository can't silently break the trust relationship. The policy now accepts both forms. The lesson was that a generic AccessDenied means go and find ground truth rather than re-reading your own config.</p>
   </div>
 
   <div class="qa">
