@@ -27,7 +27,7 @@ flowchart LR
     subgraph AZ-a [AZ ap-south-1a - private subnet]
       N1[EC2 t3.medium node] --- P1[orders-api pod]
     end
-    subgraph AZ-b [AZ ap-south-1b - private subnet]
+    subgraph AZ-b [AZ ap-south-1c - private subnet]
       N2[EC2 t3.medium node] --- P2[orders-api pod]
     end
     NAT[NAT Gateway] 
@@ -63,6 +63,8 @@ The dotted line back to the control plane is the dashboard: each pod reads pods,
 
 ## 3. The dashboard
 
+![The board during a load test: the HPA has scaled to 8 pods and is holding at the ceiling, with every pod pinned at its 250m CPU limit](docs/img/dashboard-hpa-scaled.png)
+
 Opening the ALB URL gives a live board of the deployment, refreshed every 2 seconds:
 
 - **Replica strip** — one block per pod, with dashed slots showing the headroom up to `maxReplicas`. Blocks appear as the HPA scales out and fade as pods terminate. The bar inside each block is that pod's CPU against its 250m limit.
@@ -72,6 +74,14 @@ Opening the ALB URL gives a live board of the deployment, refreshed every 2 seco
 - **Pods** — node, zone, image version, CPU, memory, restart count and state per pod.
 - **What changed** — a running log built by diffing each reading against the last: pods scheduled, readiness gained or lost, restarts, scale events, rollout transitions.
 - **Run a demo** — three buttons that trigger the autoscaling and self-healing demos without leaving the page.
+
+Mid-scale-up is the clearest moment to point at: the amber-capped blocks are pods that exist but have not passed readiness yet, so the ALB is not sending them traffic.
+
+![Six pods ready and two still starting, with the replica step-line climbing in the timeline](docs/img/dashboard-scaling-up.png)
+
+The log is the part worth watching during a demo, because it narrates what the cluster did and when:
+
+![The event log recording two rollouts and the autoscaler scaling in from 8 to 5 to 2 replicas as CPU fell](docs/img/dashboard-event-log.png)
 
 ### How it reads the cluster
 The pod runs under the `orders-api` service account, bound to a read-only Role (pods, deployments, replicasets, HPAs, pod metrics) and a ClusterRole for nodes — `k8s/06-rbac.yaml`. The Go code calls the API server directly over HTTPS with the projected service-account token, so there is **no client-go dependency**; the image stays a single static binary on distroless. The HTML, CSS and JS are compiled in with `//go:embed` and reference no CDN, which a unit test enforces.
@@ -127,12 +137,54 @@ curl http://<ALB-DNS>/api/info             # shows version and which pod answere
 open http://<ALB-DNS>/                     # the live board
 ```
 
-## 7. Monitoring
+## 7. Evidence from a live run
+
+Captured from a real cluster in `ap-south-1` (2 × t3.medium, Kubernetes 1.37). Raw logs are in `docs/`.
+
+### Autoscaling — `docs/hpa-evidence.log`
+Load is applied to every pod, CPU crosses the 50% target, and the HPA adds pods two at a time:
+
+| Time | CPU vs target | Replicas |
+|---|---|---|
+| 23:07:12 | 3% / 50% | 2 *(baseline)* |
+| 23:07:55 | 154% / 50% | 4 |
+| 23:08:06 | 251% / 50% | 6 |
+| 23:08:27 | 250% / 50% | 8 *(ceiling)* |
+
+**2 → 8 pods in 75 seconds**, which matches `behavior.scaleUp` of 2 pods per 15s. Every pod sat at ~250m — exactly its CPU limit, so the limit is being enforced — and the 8 pods landed 4 per node across `ap-south-1a` and `ap-south-1c`, which is `topologySpreadConstraints` working. After the load stops, scale-in waits out the 60s stabilisation window and returns to 2.
+
+### Rolling update and rollback — `docs/rollout-demo.log`
+```
+Step 1  v1 -> v2                 rollout completed
+Step 2  bad release (readiness broken)
+        orders-api-79f89598c5-cbxq5   0/1   Running   <- never Ready, never served traffic
+        error: timed out waiting for the condition   <- stuck, as designed
+Step 3  kubectl rollout undo     recovered
+```
+`maxUnavailable: 0` plus readiness gating means the broken version never takes traffic — the rollout stalls instead of causing an outage. Requests through the ALB during the whole exercise (`docs/rollout-traffic-sample.log`): **18 × v1, 114 × v2, 2 failed**. The two failures were 2-second `curl` timeouts around ALB target registration rather than confirmed 5xx responses, so the honest claim is *132 of 134 requests served across two version changes*, not perfect zero-downtime.
+
+### Self-healing — `docs/self-healing-evidence.log`
+Kubernetes self-heals at two different layers, and the demo shows both.
+
+**Delete a pod** → the ReplicaSet sees `desired != actual` and creates a *replacement*: new name, new IP.
+
+**Break the liveness probe** → the kubelet restarts the *container in place*: same pod name, same IP, restart count increments.
+```
+orders-api-6c54986c67-nsg7f   1/1   Running   0            38s
+orders-api-6c54986c67-nsg7f   0/1   Running   1 (3s ago)   43s   <- restarted
+orders-api-6c54986c67-nsg7f   1/1   Running   1 (9s ago)   49s   <- back in service
+
+Warning  Unhealthy  42s (x3 over 62s)  kubelet  Liveness probe failed: HTTP probe failed with statuscode: 500
+Normal   Killing    42s                kubelet  Container orders-api failed liveness probe, will be restarted
+```
+Note `x3` — `failureThreshold: 3` means three consecutive failures before the kubelet acts, which is why the restart lands ~30s after the probe starts failing rather than immediately.
+
+## 8. Monitoring
 - **CloudWatch → Container Insights** shows cluster, node, pod and container CPU and memory dashboards.
 - **CloudWatch Logs:** `/aws/containerinsights/eks-demo/application` holds the app logs, and `/aws/eks/eks-demo/cluster` holds the control-plane logs (api, audit, authenticator).
 - Optional alarm: Container Insights metric `pod_cpu_utilization` > 70% for 2 periods → SNS email.
 
-## 8. Cost estimate (ap-south-1, on-demand; check the figures in the AWS Pricing Calculator)
+## 9. Cost estimate (ap-south-1, on-demand; check the figures in the AWS Pricing Calculator)
 | Item | Approx. hourly |
 |---|---|
 | EKS control plane | $0.10 |
@@ -143,12 +195,14 @@ open http://<ALB-DNS>/                     # the live board
 
 Every resource is tagged `project=eks-microservice-demo`. Run `99-teardown.sh` right after the demo.
 
-## 9. CI/CD (bonus)
+## 10. CI/CD (bonus)
 `.github/workflows/deploy.yml` runs these stages on every push to `main`: `go test` → build the image tagged with the git SHA → push to ECR → `kubectl set image` → `rollout status` → **automatic `rollout undo` if the rollout fails**.
 Setup: create an IAM OIDC identity provider for `token.actions.githubusercontent.com`. Then create a role that trusts your repo and allows ECR push and `eks:DescribeCluster`. Grant that role cluster access with an EKS access entry, then save its ARN as the repo secret `AWS_DEPLOY_ROLE_ARN`.
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 - **Pods `ImagePullBackOff` / `exec format error`:** you built on an ARM Mac without `--platform linux/amd64`. The script already sets it.
 - **Ingress has no ADDRESS:** run `kubectl -n kube-system logs deploy/aws-load-balancer-controller`. Usually the controller isn't running yet.
-- **HPA shows `<unknown>`:** metrics-server isn't ready yet. Wait 1–2 minutes and check `kubectl top nodes`.
+- **HPA shows `<unknown>` and never recovers, `kubectl top` says "Metrics API not available":** on EKS 1.33+ metrics-server ships as a **managed add-on** and is already installed. Applying the upstream `components.yaml` on top of it fails on an immutable selector *and* overwrites the `v1beta1.metrics.k8s.io` APIService on the way through, which takes the metrics API down for good. Repair with `aws eks update-addon --addon-name metrics-server --resolve-conflicts OVERWRITE`, then wait for the APIService to report `Available=True`. `01-create-cluster.sh` now uses the add-on instead.
+- **Every new pod is rejected with `violates PodSecurity "restricted:latest"` naming a container you never wrote:** the `amazon-cloudwatch-observability` add-on enables **Application Signals**, whose webhook injects an `opentelemetry-auto-instrumentation-*` container that doesn't set `allowPrivilegeEscalation=false` or drop capabilities — which the `restricted` namespace forbids. Running pods are untouched, so the cluster looks healthy while *every rollout and scale-up silently fails*; the symptom is a new ReplicaSet stuck at `DESIRED 1 / CURRENT 0` until the progress deadline expires. Fix: `aws eks update-addon --addon-name amazon-cloudwatch-observability --configuration-values '{"applicationSignals":{"enabled":false}}' --resolve-conflicts OVERWRITE`. Container Insights metrics and logs are unaffected — they come from the cloudwatch-agent DaemonSet.
+- **A rollout "succeeds" but the version never changes:** check `kubectl -n demo describe rs <new-rs>` for `FailedCreate` events. `kubectl rollout status` reports a progress-deadline timeout, which reads like slowness but is usually an admission rejection.
 - **Teardown hangs on the VPC:** an ALB or ENI is still around. Delete the load balancer in EC2 → Load Balancers, then re-run.

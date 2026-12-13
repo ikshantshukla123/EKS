@@ -147,6 +147,30 @@ func TestVersionFromImage(t *testing.T) {
 	}
 }
 
+func TestStopAlsoEndsCoordination(t *testing.T) {
+	// A stop request reaches one arbitrary pod through the ALB, usually not the
+	// coordinator. If stopping only cleared the burn deadline and left this pod
+	// coordinating, its next fan-out would re-enroll every pod that had just
+	// been told to stop - so the load would appear to ignore the stop button.
+	b := &burner{}
+	b.set(5 * time.Minute)
+	b.mu.Lock()
+	b.coordEnd = time.Now().Add(5 * time.Minute)
+	b.mu.Unlock()
+
+	b.stopLocal()
+
+	if b.active() {
+		t.Error("burn deadline should be cleared")
+	}
+	b.mu.Lock()
+	coordinating := time.Now().Before(b.coordEnd)
+	b.mu.Unlock()
+	if coordinating {
+		t.Error("pod must stand down as coordinator, or it re-enrolls its peers")
+	}
+}
+
 func TestBurnerExpires(t *testing.T) {
 	b := &burner{}
 	if b.active() {

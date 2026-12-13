@@ -1,0 +1,36 @@
+Self-healing evidence - Sun Dec 13 23:20:15 IST 2026
+cluster=eks-demo region=ap-south-1 namespace=demo app=orders-api
+
+== Pods before ==
+NAME                          READY   STATUS    RESTARTS   AGE     IP             NODE                                          NOMINATED NODE   READINESS GATES
+orders-api-6c54986c67-mbzfs   1/1     Running   0          3m47s   10.20.181.50   ip-10-20-184-81.ap-south-1.compute.internal   <none>           <none>
+orders-api-6c54986c67-r2zzw   1/1     Running   0          2m55s   10.20.105.72   ip-10-20-120-22.ap-south-1.compute.internal   <none>           <none>
+
+== (a) Deleting pod orders-api-6c54986c67-mbzfs - the ReplicaSet should create a replacement ==
+pod "orders-api-6c54986c67-mbzfs" deleted from demo namespace
+NAME                          READY   STATUS    RESTARTS   AGE    IP              NODE                                          NOMINATED NODE   READINESS GATES
+orders-api-6c54986c67-nsg7f   1/1     Running   0          11s    10.20.176.195   ip-10-20-184-81.ap-south-1.compute.internal   <none>           <none>
+orders-api-6c54986c67-r2zzw   1/1     Running   0          3m7s   10.20.105.72    ip-10-20-120-22.ap-south-1.compute.internal   <none>           <none>
+>> the deleted pod is gone and a new name has appeared - that is the ReplicaSet reconciling
+
+== (b) Breaking liveness inside orders-api-6c54986c67-nsg7f - kubelet restarts the container ==
+app marked unhealthy; kubelet will restart it
+>> watching ~60s - RESTARTS should go 0 -> 1 and READY dip to 0/1
+orders-api-6c54986c67-nsg7f   1/1   Running   0     21s
+orders-api-6c54986c67-nsg7f   1/1   Running   0     27s
+orders-api-6c54986c67-nsg7f   1/1   Running   0     32s
+orders-api-6c54986c67-nsg7f   1/1   Running   0     38s
+orders-api-6c54986c67-nsg7f   0/1   Running   1 (3s ago)   43s
+orders-api-6c54986c67-nsg7f   1/1   Running   1 (9s ago)   49s
+orders-api-6c54986c67-nsg7f   1/1   Running   1 (14s ago)   54s
+orders-api-6c54986c67-nsg7f   1/1   Running   1 (20s ago)   60s
+orders-api-6c54986c67-nsg7f   1/1   Running   1 (25s ago)   65s
+orders-api-6c54986c67-nsg7f   1/1   Running   1 (31s ago)   71s
+orders-api-6c54986c67-nsg7f   1/1   Running   1 (36s ago)   76s
+orders-api-6c54986c67-nsg7f   1/1   Running   1 (41s ago)   81s
+
+== kubelet events proving the restart ==
+  Warning  Unhealthy  42s (x3 over 62s)  kubelet            Liveness probe failed: HTTP probe failed with statuscode: 500
+  Normal   Killing    42s                kubelet            Container orders-api failed liveness probe, will be restarted
+
+Evidence saved to self-healing-evidence.log

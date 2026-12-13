@@ -150,12 +150,24 @@ func (b *burner) startCoordinating(k *kubeClient, selfIP string, d time.Duration
 	}()
 }
 
-// stopAll clears the local burn and tells peers to stop too.
-func (b *burner) stopAll(k *kubeClient, selfIP string) {
+// stopLocal ends both the burn and any coordination this pod is running.
+//
+// Clearing coordEnd matters as much as clearing the deadline: a stop request
+// arrives through the ALB at one arbitrary pod, which is usually NOT the
+// coordinator. If the coordinator kept coordinating, its next fan-out - at most
+// 5s later - would re-enroll every pod it had just been told to release, and
+// the load would appear to ignore the stop.
+func (b *burner) stopLocal() {
 	b.mu.Lock()
 	b.coordEnd = time.Time{}
+	b.until = time.Time{}
 	b.mu.Unlock()
-	b.set(0)
+}
+
+// stopAll clears the local burn and tells peers to stop too. Peers handle
+// seconds=0 by calling stopLocal, so whichever pod is coordinating stands down.
+func (b *burner) stopAll(k *kubeClient, selfIP string) {
+	b.stopLocal()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

@@ -176,7 +176,12 @@ func newMux(start time.Time) *http.ServeMux {
 	// --- pod-to-pod ---------------------------------------------------------------
 	mux.HandleFunc("/internal/burn", func(w http.ResponseWriter, r *http.Request) {
 		secs, _ := strconv.Atoi(r.URL.Query().Get("seconds"))
-		load.set(time.Duration(secs) * time.Second)
+		if secs <= 0 {
+			// Also stands this pod down as coordinator - see burner.stopLocal.
+			load.stopLocal()
+		} else {
+			load.set(time.Duration(secs) * time.Second)
+		}
 		_, _ = w.Write([]byte("ok"))
 	})
 
