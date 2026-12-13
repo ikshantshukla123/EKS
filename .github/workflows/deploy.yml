@@ -1,5 +1,9 @@
-# CI/CD: test -> build -> push to ECR (tag = short git SHA) -> rolling update on EKS -> auto-rollback on failure.
-# Uses GitHub OIDC (no long-lived AWS keys stored in GitHub). Setup steps are in README section "CI/CD (bonus)".
+# CI/CD: test -> build -> push to ECR (tag = short git SHA) -> rolling update on
+# EKS -> verify the new version is actually serving -> auto-rollback on failure.
+#
+# Authentication is GitHub OIDC: no long-lived AWS keys are stored in this repo,
+# only the role ARN. Run scripts/08-setup-cicd.sh to create the identity
+# provider, the role and the EKS access entry. See README section 10.
 name: build-and-deploy
 
 on:
@@ -9,8 +13,14 @@ on:
   workflow_dispatch:
 
 permissions:
-  id-token: write
+  id-token: write      # required to request the OIDC token
   contents: read
+
+# Two pushes in quick succession would otherwise race each other onto the same
+# Deployment. Queue them instead, and never cancel a half-finished rollout.
+concurrency:
+  group: deploy-eks-demo
+  cancel-in-progress: false
 
 env:
   AWS_REGION: ap-south-1
@@ -26,7 +36,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with: { go-version: "1.24" }
-      - run: cd app && go vet ./... && go test -v ./...
+      - name: Vet and test
+        run: cd app && go vet ./... && go test -v ./...
 
   build-push:
     needs: test
@@ -35,16 +46,31 @@ jobs:
       image: ${{ steps.meta.outputs.image }}
     steps:
       - uses: actions/checkout@v4
+
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+
       - id: ecr
         uses: aws-actions/amazon-ecr-login@v2
+
       - id: meta
+        name: Tag the image with the commit SHA
         run: echo "image=${{ steps.ecr.outputs.registry }}/${ECR_REPO}:${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-      - run: |
-          docker build --build-arg APP_VERSION=${GITHUB_SHA::7} -t "${{ steps.meta.outputs.image }}" app/
+
+      - name: Build and push
+        run: |
+          TAG="${GITHUB_SHA::7}"
+          # The ECR repository uses immutable tags, so re-running this workflow
+          # on an unchanged commit would fail on push. Skip instead - the image
+          # for this SHA already exists and is byte-identical by definition.
+          if aws ecr describe-images --repository-name "$ECR_REPO" \
+               --image-ids imageTag="$TAG" --region "$AWS_REGION" >/dev/null 2>&1; then
+            echo "$TAG already in ECR, skipping build"
+            exit 0
+          fi
+          docker build --build-arg APP_VERSION="$TAG" -t "${{ steps.meta.outputs.image }}" app/
           docker push "${{ steps.meta.outputs.image }}"
 
   deploy:
@@ -56,15 +82,54 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
-      - run: aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
+
+      # Do not rely on kubectl being preinstalled on the runner image - that is
+      # an implicit dependency that breaks silently when the image changes.
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+        with: { version: "v1.31.0" }
+
+      - name: Configure cluster access
+        run: aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
+
       - name: Rolling update
         run: |
           kubectl -n "$NAMESPACE" set image deploy/"$APP" "$APP"="${{ needs.build-push.outputs.image }}"
-          kubectl -n "$NAMESPACE" annotate deploy/"$APP" kubernetes.io/change-cause="ci ${GITHUB_SHA::7}" --overwrite
-      - name: Verify, rollback on failure
+          kubectl -n "$NAMESPACE" annotate deploy/"$APP" \
+            kubernetes.io/change-cause="ci ${GITHUB_SHA::7}" --overwrite
+
+      - name: Wait for rollout, roll back if it fails
         run: |
           if ! kubectl -n "$NAMESPACE" rollout status deploy/"$APP" --timeout=180s; then
-            echo "Rollout failed - rolling back"
+            echo "::error::Rollout did not complete - rolling back"
             kubectl -n "$NAMESPACE" rollout undo deploy/"$APP"
+            kubectl -n "$NAMESPACE" rollout status deploy/"$APP" --timeout=120s
             exit 1
           fi
+
+      # A green rollout only proves pods became Ready. This proves the new
+      # version is the one actually answering through the load balancer.
+      - name: Verify the deployed version is serving
+        run: |
+          EXPECTED="${GITHUB_SHA::7}"
+          ALB=$(kubectl -n "$NAMESPACE" get ingress "$APP" \
+                 -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+          echo "Checking http://$ALB/api/info for version $EXPECTED"
+          for i in $(seq 1 20); do
+            SERVING=$(curl -s -m 5 "http://$ALB/api/info" | grep -o '"version":"[^"]*"' | cut -d'"' -f4 || true)
+            if [ "$SERVING" = "$EXPECTED" ]; then
+              echo "Confirmed: the load balancer is serving $EXPECTED"; exit 0
+            fi
+            echo "  attempt $i: serving '$SERVING', waiting..."; sleep 10
+          done
+          echo "::error::Deployed $EXPECTED but the load balancer never served it"
+          kubectl -n "$NAMESPACE" rollout undo deploy/"$APP"
+          exit 1
+
+      - name: Summary
+        run: |
+          {
+            echo "### Deployed \`${GITHUB_SHA::7}\` to \`$CLUSTER_NAME\`"
+            echo ""
+            kubectl -n "$NAMESPACE" get deploy,hpa,pods
+          } >> "$GITHUB_STEP_SUMMARY"
