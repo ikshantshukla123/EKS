@@ -1,0 +1,629 @@
+<title>EKS Viva Playbook</title>
+<style>
+:root{
+  --paper:#fcfcfd; --raised:#f4f5f8; --ink:#191d24; --muted:#5e6672;
+  --rule:#e3e5ea; --accent:#2f5fd0; --say:#0f6e5c; --say-bg:#eef6f4;
+  --warn:#9a6410; --warn-bg:#fcf5e9; --term-bg:#1b1f27; --term-ink:#dfe4ea;
+  --serif:"Iowan Old Style",Georgia,"Times New Roman",serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#14171c; --raised:#1b1f26; --ink:#e6e9ee; --muted:#9aa3b0;
+    --rule:#2a3039; --accent:#7ba3f5; --say:#5bbfa6; --say-bg:#16241f;
+    --warn:#e0a84a; --warn-bg:#241d10; --term-bg:#0e1115; --term-ink:#dfe4ea;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#14171c; --raised:#1b1f26; --ink:#e6e9ee; --muted:#9aa3b0;
+  --rule:#2a3039; --accent:#7ba3f5; --say:#5bbfa6; --say-bg:#16241f;
+  --warn:#e0a84a; --warn-bg:#241d10; --term-bg:#0e1115; --term-ink:#dfe4ea;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font:17px/1.65 var(--serif);-webkit-font-smoothing:antialiased}
+.wrap{max-width:720px;margin:0 auto;padding:40px 22px 90px;display:flex;flex-direction:column;gap:36px}
+h1,h2,h3,h4,.lab{font-family:var(--sans)}
+h1{font-size:34px;line-height:1.15;letter-spacing:-.025em;margin:0;text-wrap:balance}
+h2{font-size:23px;letter-spacing:-.018em;margin:0 0 4px;text-wrap:balance;
+  padding-top:22px;border-top:2px solid var(--ink)}
+h3{font-size:16px;letter-spacing:-.008em;margin:26px 0 6px}
+h4{font-size:14px;margin:20px 0 5px;color:var(--muted)}
+p{margin:0 0 14px}
+.lead{font-size:19px;color:var(--muted)}
+.lab{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+a{color:var(--accent)}
+section{display:flex;flex-direction:column}
+ul,ol{margin:0 0 14px;padding-left:22px}
+li{margin-bottom:7px}
+code{font:.86em var(--mono);background:var(--raised);padding:1px 5px;border-radius:3px}
+pre{font:13px/1.6 var(--mono);background:var(--term-bg);color:var(--term-ink);
+  padding:14px 16px;border-radius:5px;overflow-x:auto;margin:0 0 14px}
+pre code{background:none;padding:0;font-size:inherit;color:inherit}
+.cmt{color:#8d98a7}
+.say{border-left:3px solid var(--say);background:var(--say-bg);padding:12px 16px;
+  margin:0 0 14px;border-radius:0 4px 4px 0}
+.say p{margin:0;font-style:italic}
+.say p+p{margin-top:10px}
+.say .lab{color:var(--say);font-style:normal;margin-bottom:5px;display:block}
+.warn{border-left:3px solid var(--warn);background:var(--warn-bg);padding:12px 16px;
+  margin:0 0 14px;border-radius:0 4px 4px 0;font-size:15px}
+.warn p{margin:0}
+.warn p+p{margin-top:9px}
+.warn strong{color:var(--warn)}
+.step{display:grid;grid-template-columns:34px 1fr;gap:0 14px;margin-bottom:30px}
+.num{font-family:var(--sans);font-size:13px;font-weight:600;color:var(--paper);
+  background:var(--ink);width:26px;height:26px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;margin-top:3px}
+.step h3{grid-column:2;margin:0 0 8px}
+.step .body{grid-column:2}
+table{width:100%;border-collapse:collapse;font-family:var(--sans);font-size:14px;
+  font-variant-numeric:tabular-nums;margin:0 0 14px}
+th,td{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.scroll{overflow-x:auto}
+.qa{border-bottom:1px solid var(--rule);padding:16px 0}
+.qa:last-child{border-bottom:0}
+.qa .q{font-family:var(--sans);font-weight:600;font-size:16px;margin:0 0 7px}
+.qa p:last-child{margin-bottom:0}
+.toc{background:var(--raised);border-radius:6px;padding:18px 22px;font-family:var(--sans);font-size:15px}
+.toc ol{margin:8px 0 0;padding-left:20px}
+.toc li{margin-bottom:4px}
+.chain{font-family:var(--sans);font-size:14px;background:var(--raised);
+  border-radius:6px;padding:4px 18px;margin:0 0 14px}
+.chain div{padding:10px 0;border-bottom:1px solid var(--rule)}
+.chain div:last-child{border-bottom:0}
+.chain b{font-weight:600}
+.chain span{color:var(--muted);display:block;margin-top:2px}
+@media (max-width:560px){
+  body{font-size:16px}
+  h1{font-size:27px}
+  .step{grid-template-columns:26px 1fr;gap:0 10px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="wrap">
+
+<header>
+  <span class="lab">Viva preparation · 14 December 2026</span>
+  <h1>Running a microservice on Amazon EKS</h1>
+  <p class="lead">Everything you need to understand, show, and defend tomorrow — starting from zero.</p>
+</header>
+
+<div class="toc">
+  <strong>What's in here</strong>
+  <ol>
+    <li>The idea in plain words</li>
+    <li>The vocabulary, built up one word at a time</li>
+    <li>What's inside the cluster — the moving parts</li>
+    <li>How a request actually reaches your pod</li>
+    <li>The IAM roles, and why each one exists</li>
+    <li>Your actual setup</li>
+    <li>Before sir arrives</li>
+    <li>The live demo, step by step</li>
+    <li><strong>"Why this and not that?"</strong> — the justification questions</li>
+    <li>Other questions you'll be asked</li>
+    <li>If something breaks</li>
+  </ol>
+</div>
+
+<section>
+  <h2>1 · The idea in plain words</h2>
+  <p>You have a small web service called <code>orders-api</code>. Running one copy on one server has three obvious problems:</p>
+  <ul>
+    <li><strong>If it crashes, it stays down</strong> until a human notices.</li>
+    <li><strong>If traffic spikes</strong>, one copy can't cope and you can't add more quickly.</li>
+    <li><strong>If you deploy a new version</strong>, the service is offline while it restarts — and if the new version is broken, you're stuck.</li>
+  </ul>
+  <p>Kubernetes solves all three with one idea. Instead of telling it <em>what to do</em>, you tell it <em>what you want to be true</em>, and it works continuously to make reality match.</p>
+  <p>You say "I want 2 copies running." Kubernetes checks constantly. If there's 1, it starts another. If there are 3, it kills one. This loop never stops — it's called <strong>reconciliation</strong>, and it is the single most important idea in Kubernetes.</p>
+  <p>This is why people call Kubernetes <strong>declarative</strong>. A shell script is <em>imperative</em>: "start this, then that." If a step fails halfway, the script doesn't know or care. A Kubernetes manifest is a <em>description of the end state</em>, and a controller keeps driving towards it forever.</p>
+  <div class="say">
+    <span class="lab">Say this if asked "what is Kubernetes?"</span>
+    <p>"Kubernetes is a container orchestrator built around declarative state. You submit an object describing what you want — two replicas, this image, this much CPU — and controllers run a continuous loop comparing desired state against actual state and correcting any difference. Self-healing, autoscaling and rollback are all that same reconciliation loop applied to different objects."</p>
+  </div>
+</section>
+
+<section>
+  <h2>2 · The vocabulary, one word at a time</h2>
+  <p>Each term builds on the one before it. Learn them in this order.</p>
+
+  <h3>Container</h3>
+  <p>Your application plus everything it needs — runtime, libraries, config — packed into one sealed box, so it runs identically on your laptop and on AWS. Built with Docker from a <code>Dockerfile</code>.</p>
+  <p>A container is <em>not</em> a virtual machine. A VM carries an entire guest operating system. A container shares the host's kernel and is isolated using Linux features (namespaces and cgroups). That's why a container starts in milliseconds and a VM takes a minute.</p>
+
+  <h3>Image</h3>
+  <p>The saved, frozen container — like a <code>.zip</code> of your app. Yours live in <strong>ECR</strong> (Elastic Container Registry), Amazon's private image storage. You have three: <code>v1</code>, <code>v2</code>, <code>v3</code>.</p>
+
+  <h3>Pod</h3>
+  <p>The smallest thing Kubernetes can run — usually one container with a wrapper around it. Containers in the same pod share one IP address and can talk over <code>localhost</code>.</p>
+  <p><strong>Pods are disposable.</strong> They are created, destroyed and replaced constantly, and each new one gets a new name and a new IP. Never think of a pod as a server you care about. This matters enormously — it's why Services exist (section 4).</p>
+
+  <h3>Node</h3>
+  <p>An actual EC2 virtual machine that pods run on. You have <strong>2 nodes</strong>, each a <code>t3.medium</code> (2 vCPU, 4 GB RAM).</p>
+
+  <h3>Labels and selectors</h3>
+  <p>This is the glue nobody explains, and it's worth knowing. Objects carry labels — yours all have <code>app: orders-api</code>. Other objects then find them by <em>matching on that label</em> rather than by name.</p>
+  <p>Your Service doesn't contain a list of pods. It says "send traffic to anything labelled <code>app: orders-api</code>". So when a new pod appears with that label, it's picked up automatically. Nothing needs reconfiguring. Loose coupling through labels is how most of Kubernetes is wired together.</p>
+
+  <h3>ReplicaSet</h3>
+  <p>The object that counts. It holds a number ("2") and a label selector, and its whole job is making sure exactly that many matching pods exist. <strong>This is your self-healing.</strong></p>
+
+  <h3>Deployment</h3>
+  <p>One level up. You declare the wish — <em>"run 2 pods of image v3"</em> — and the Deployment manages ReplicaSets for you. When you change the image, it creates a <em>new</em> ReplicaSet and gradually shifts pods from the old one to the new one. <strong>This is your rolling update, and keeping the old ReplicaSet around is what makes rollback instant.</strong></p>
+
+  <h3>Service</h3>
+  <p>Pods get new IPs constantly, so you can never hard-code a pod address. A Service is one stable internal name and IP that always points at whichever pods are currently healthy, load-balancing between them. Explained fully in section 4.</p>
+
+  <h3>Ingress</h3>
+  <p>A Service is only reachable inside the cluster. An Ingress exposes it to the internet with HTTP routing rules. On AWS, creating an Ingress causes a real <strong>Application Load Balancer</strong> to be built for you.</p>
+
+  <h3>Namespace</h3>
+  <p>A folder inside the cluster for grouping objects. Yours is <code>demo</code>. Namespaces give you scoped names, scoped permissions (RBAC) and scoped security policy — your <code>demo</code> namespace enforces a <code>restricted</code> pod security standard.</p>
+
+  <h3>HorizontalPodAutoscaler (HPA)</h3>
+  <p>Watches CPU usage and edits the Deployment's replica count up or down. Yours: minimum 2, maximum 8, target 50% CPU.</p>
+
+  <h3>Cluster</h3>
+  <p>Everything together: the brain (<strong>control plane</strong>) plus the worker nodes. <strong>EKS</strong> is Amazon running the brain for you.</p>
+
+  <div class="warn">
+    <p><strong>The distinction examiners love:</strong> a <em>Deployment</em> is your wish and manages versions. A <em>ReplicaSet</em> enforces the count for one specific version. A <em>Pod</em> is one running copy. Changing the image makes a new ReplicaSet; changing only the replica count reuses the existing one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>3 · What's inside the cluster</h2>
+  <p>If asked "what actually runs a cluster?", these are the parts. AWS runs the first group; your nodes run the second.</p>
+
+  <h4>Control plane — managed by AWS</h4>
+  <div class="scroll">
+  <table>
+    <tbody>
+      <tr><td><strong>API server</strong></td><td>The front door. Every command, every controller, every <code>kubectl</code> call goes through it. Nothing talks to anything else directly.</td></tr>
+      <tr><td><strong>etcd</strong></td><td>The database. Stores the desired state of every object. The single source of truth.</td></tr>
+      <tr><td><strong>Scheduler</strong></td><td>Decides <em>which node</em> a new pod should run on, based on free CPU/memory and rules like your zone-spreading constraint.</td></tr>
+      <tr><td><strong>Controller manager</strong></td><td>Runs the reconciliation loops — including the ReplicaSet controller that replaces your deleted pods.</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>On every node — your responsibility</h4>
+  <div class="scroll">
+  <table>
+    <tbody>
+      <tr><td><strong>kubelet</strong></td><td>The agent on each node. Starts containers, and <strong>runs your health probes</strong>. When liveness fails three times, it is the kubelet that restarts your container.</td></tr>
+      <tr><td><strong>kube-proxy</strong></td><td>Programs the networking rules that make Service IPs work (section 4).</td></tr>
+      <tr><td><strong>VPC CNI</strong></td><td>The AWS networking plugin that gives each pod a real IP address from your VPC.</td></tr>
+      <tr><td><strong>CoreDNS</strong></td><td>The cluster's DNS server. Resolves Service names to Service IPs.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="say">
+    <span class="lab">Say this if asked "who restarts a failed container?"</span>
+    <p>"The kubelet on that node. It runs the liveness probe locally and restarts the container in place after the failure threshold — the control plane isn't involved. That's different from a deleted pod, where the ReplicaSet controller in the control plane creates a replacement."</p>
+  </div>
+</section>
+
+<section>
+  <h2>4 · How a request actually reaches your pod</h2>
+  <p>This answers the sharpest question in the whole topic: <em>if pod IPs change every time a pod is replaced, how does anything find them?</em></p>
+  <p><strong>The answer: DNS never tracks pod IPs at all.</strong></p>
+
+  <h3>The Service has its own permanent IP</h3>
+  <p>When you create a Service, Kubernetes allocates it a <strong>ClusterIP</strong> — a virtual address that is fixed for the entire life of the Service. Yours is <code>172.20.21.182</code>. No pod ever has this address. It's not a real machine; it's a rule.</p>
+  <p>CoreDNS simply maps the name to that fixed IP:</p>
+  <pre><code>orders-api.demo.svc.cluster.local  →  172.20.21.182</code></pre>
+  <p>Since the ClusterIP never changes, the DNS record never changes — which neatly sidesteps DNS caching, the thing that would make a pod-IP-based design fail badly.</p>
+
+  <h3>So where is the live list of pods?</h3>
+  <p>In a separate object called an <strong>EndpointSlice</strong>. A controller watches for pods matching the Service's label selector and keeps this list current. On your cluster right now it holds two pod IPs.</p>
+
+  <h3>And the translation?</h3>
+  <p><strong>kube-proxy</strong> on each node watches the EndpointSlice and programs kernel rules (iptables or IPVS). When a packet is sent to <code>172.20.21.182</code>, the kernel rewrites the destination to one of the currently-listed pod IPs, picked at random. That's the load balancing — it happens in the Linux kernel on the node, not in any proxy process.</p>
+
+  <div class="chain">
+    <div><b>1. Your code asks for <code>orders-api</code></b><span>CoreDNS answers with the ClusterIP — always the same answer</span></div>
+    <div><b>2. Packet goes to 172.20.21.182</b><span>a virtual IP; no machine actually owns it</span></div>
+    <div><b>3. kube-proxy's kernel rules intercept it</b><span>rewrites the destination to a real pod IP from the EndpointSlice</span></div>
+    <div><b>4. Packet arrives at the pod</b><span>and the pod's own IP was never known to the caller</span></div>
+  </div>
+
+  <h3>Proof from your own cluster</h3>
+  <p>Deleting a pod changes the endpoint list but not the ClusterIP:</p>
+  <pre><code><span class="cmt">BEFORE  ClusterIP: 172.20.21.182</span>
+<span class="cmt">BEFORE  pod IPs:   10.20.105.72  10.20.176.195</span>
+
+<span class="cmt">&gt;&gt; deleted a pod</span>
+
+<span class="cmt">AFTER   ClusterIP: 172.20.21.182   &lt;-- unchanged</span>
+<span class="cmt">AFTER   pod IPs:   10.20.105.72  10.20.181.50   &lt;-- changed</span></code></pre>
+  <p>You can reproduce this live:</p>
+  <pre><code>kubectl -n demo get svc orders-api
+kubectl -n demo get endpointslice</code></pre>
+
+  <h3>The twist in your project</h3>
+  <p>Your external traffic <strong>does not use the ClusterIP at all.</strong> Your Ingress sets <code>target-type: ip</code>, so the AWS Load Balancer Controller watches the same EndpointSlice and registers <em>pod IPs directly into the ALB's target group</em>. The ALB talks straight to pods, skipping kube-proxy entirely.</p>
+  <p>This is possible only because the VPC CNI gives pods real VPC IP addresses that the load balancer can route to. On most other clouds, pods sit on an overlay network and this wouldn't work.</p>
+  <div class="say">
+    <span class="lab">Say this — it's a strong answer</span>
+    <p>"DNS resolves to the Service's ClusterIP, which is a virtual IP fixed for the life of the Service, so the DNS record is stable and caching isn't a problem. The churn is handled one layer below: an EndpointSlice tracks the current pod IPs, and kube-proxy programs kernel rules that rewrite ClusterIP traffic to a live pod."</p>
+    <p>"For external traffic my project actually bypasses that — the Ingress uses <code>target-type: ip</code>, so the load balancer controller registers pod IPs directly in the ALB target group. One less hop, and ALB health checks hit the pod itself rather than a node."</p>
+  </div>
+  <div class="warn">
+    <p><strong>Possible follow-up: "is there any case where DNS does return pod IPs?"</strong> Yes — a <em>headless</em> Service, set with <code>clusterIP: None</code>. Then DNS returns all the pod IPs instead of a virtual IP. It's used for StatefulSets like databases, where you need to address a specific member rather than "any healthy one".</p>
+  </div>
+</section>
+
+<section>
+  <h2>5 · The IAM roles, and why each exists</h2>
+  <p>You created <strong>four IAM roles</strong> — not by hand, but as CloudFormation generated by eksctl, which is the point: it's infrastructure as code, reproducible and deletable.</p>
+  <p>Every role has two halves, and knowing the difference will impress:</p>
+  <ul>
+    <li>The <strong>trust policy</strong> says <em>who is allowed to use this role</em>.</li>
+    <li>The <strong>permission policy</strong> says <em>what they can do with it</em>.</li>
+  </ul>
+
+  <h3>1. Cluster service role</h3>
+  <p><em>Trusted by:</em> <code>eks.amazonaws.com</code> — the EKS service itself.<br>
+  <em>Has:</em> <code>AmazonEKSClusterPolicy</code>, <code>AmazonEKSVPCResourceController</code></p>
+  <p><strong>Why:</strong> the control plane is run by AWS but operates inside <em>your</em> VPC. It needs permission to create network interfaces there so it can reach your pods — for <code>kubectl exec</code>, <code>kubectl logs</code> and webhooks. Without this, the cluster cannot be created.</p>
+
+  <h3>2. Node instance role</h3>
+  <p><em>Trusted by:</em> <code>ec2.amazonaws.com</code> — your worker machines.<br>
+  <em>Has:</em> <code>AmazonEKSWorkerNodePolicy</code>, <code>AmazonEC2ContainerRegistryPullOnly</code>, <code>CloudWatchAgentServerPolicy</code>, <code>AmazonSSMManagedInstanceCore</code></p>
+  <p><strong>Why each one:</strong></p>
+  <ul>
+    <li><strong>WorkerNodePolicy</strong> — lets the node describe the cluster and register itself as a member.</li>
+    <li><strong>ContainerRegistryPullOnly</strong> — lets it pull your images from ECR. Note <em>pull only</em>: nodes can read images but never push, which is least privilege in action.</li>
+    <li><strong>CloudWatchAgentServerPolicy</strong> — lets the Container Insights agent ship metrics and logs. This came from <code>withAddonPolicies.cloudWatch: true</code> in your config.</li>
+    <li><strong>SSMManagedInstanceCore</strong> — lets you open a shell on a node through Session Manager, so the nodes need no SSH keys and no open port 22.</li>
+  </ul>
+
+  <h3>3. VPC CNI role (IRSA)</h3>
+  <p><em>Trusted by:</em> the cluster's OIDC provider.<br>
+  <em>Has:</em> <code>AmazonEKS_CNI_Policy</code></p>
+  <p><strong>Why:</strong> the CNI plugin gives every pod a real VPC IP. To do that it must attach network interfaces and assign IP addresses — EC2 permissions. Only that plugin's service account gets them.</p>
+
+  <h3>4. Load Balancer Controller role (IRSA)</h3>
+  <p><em>Trusted by:</em> the cluster's OIDC provider.<br>
+  <em>Has:</em> an inline <code>PolicyAWSLoadBalancerController</code></p>
+  <p><strong>Why:</strong> when you create an Ingress, something must actually build the ALB — create the load balancer, target groups, listeners and security group rules. That's this controller, and these are the permissions it needs.</p>
+
+  <h3>What IRSA is, and why roles 3 and 4 use it</h3>
+  <p>Look at the trust policies again. Roles 1 and 2 are trusted by an <em>AWS service</em>. Roles 3 and 4 are trusted by an <strong>OIDC provider</strong> — and that's the whole trick.</p>
+  <p>Your cluster publishes an OIDC identity endpoint, registered in IAM. A pod's service account token is signed by the cluster; AWS verifies that signature and says "this is genuinely the <code>aws-load-balancer-controller</code> service account" — then issues temporary credentials for just that role.</p>
+  <p><strong>The alternative is much worse.</strong> Without IRSA you'd attach the ALB permissions to the node role — and then <em>every pod on that node</em> could create load balancers, including a compromised one. IRSA scopes AWS permissions to a single service account instead of a whole machine.</p>
+  <div class="say">
+    <span class="lab">Say this if asked "why no IAM user?"</span>
+    <p>"Users mean long-lived access keys that can leak and rarely get rotated. Every identity here is a role, which issues temporary credentials that expire automatically. The only user involved was the admin identity I built the cluster with — nothing at runtime uses one."</p>
+  </div>
+  <div class="warn">
+    <p><strong>Don't confuse these two layers — it's a classic trap.</strong> <em>IAM</em> controls what you may do in <strong>AWS</strong>. <em>RBAC</em> controls what you may do <strong>inside Kubernetes</strong>. Your project uses both: IRSA lets the controller create load balancers in AWS; RBAC lets your dashboard read pods and nodes in the cluster. They're separate systems that happen to meet at the service account.</p>
+  </div>
+</section>
+
+<section>
+  <h2>6 · Your actual setup</h2>
+  <div class="scroll">
+  <table>
+    <tbody>
+      <tr><td>Cluster</td><td><code>eks-demo</code>, Kubernetes 1.37</td></tr>
+      <tr><td>Region</td><td><code>ap-south-1</code> (Mumbai) — the console must be on this region or it looks empty</td></tr>
+      <tr><td>Nodes</td><td>2 × <code>t3.medium</code>, zones <code>ap-south-1a</code> and <code>ap-south-1c</code>, in private subnets</td></tr>
+      <tr><td>App</td><td><code>orders-api</code> in namespace <code>demo</code>, image <code>v3</code></td></tr>
+      <tr><td>Service</td><td>ClusterIP <code>172.20.21.182</code>, port 80 → pod port 8080</td></tr>
+      <tr><td>Autoscaler</td><td>2 to 8 pods, target 50% CPU</td></tr>
+      <tr><td>Each pod</td><td>requests 100m CPU / 64Mi, limited to 250m / 128Mi</td></tr>
+      <tr><td>Rollout</td><td><code>maxSurge: 1</code>, <code>maxUnavailable: 0</code></td></tr>
+      <tr><td>Cost</td><td>about $0.27/hour while running</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p><strong>100m</strong> means 100 millicores — a tenth of one CPU core. This number is the denominator the autoscaler divides by, so it matters more than it looks.</p>
+</section>
+
+<section>
+  <h2>7 · Before sir arrives</h2>
+  <pre><code><span class="cmt"># Nodes alive?</span>
+kubectl get nodes
+
+<span class="cmt"># Pods running?</span>
+kubectl -n demo get pods
+
+<span class="cmt"># Autoscaler reading CPU? Must NOT say &lt;unknown&gt;</span>
+kubectl -n demo get hpa
+
+<span class="cmt"># Website up? Open in a browser:</span>
+<span class="cmt"># http://k8s-demo-ordersap-b60bfb9729-702045437.ap-south-1.elb.amazonaws.com/</span></code></pre>
+  <p>Have ready: the <strong>dashboard in a browser tab</strong>, a <strong>terminal</strong>, and the <strong>AWS console set to Mumbai</strong>.</p>
+</section>
+
+<section>
+  <h2>8 · The live demo</h2>
+  <p>About 10 minutes. Keep the dashboard visible — it shows the effect, the terminal proves it.</p>
+
+  <div class="step">
+    <div class="num">1</div>
+    <h3>Open with the dashboard</h3>
+    <div class="body">
+      <p>Point at the replica strip, the two availability zones, and the pod currently serving you. Refresh twice — a different pod name appears, which is load balancing.</p>
+      <div class="say">
+        <span class="lab">Say</span>
+        <p>"This is a Go microservice on EKS. The page itself is served by the pods — it reads live cluster state through a read-only Kubernetes service account, so everything here is real."</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="num">2</div>
+    <h3>Show the two availability zones</h3>
+    <div class="body">
+      <pre><code>kubectl get nodes -L topology.kubernetes.io/zone</code></pre>
+      <div class="say">
+        <span class="lab">Say</span>
+        <p>"Two nodes in two physically separate data centres. My <code>topologySpreadConstraints</code> keep pods balanced across them, so losing one AZ doesn't take the service down."</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="num">3</div>
+    <h3>Self-healing: delete a pod</h3>
+    <div class="body">
+      <pre><code>kubectl -n demo get pods
+kubectl -n demo delete pod &lt;paste-a-pod-name&gt;
+kubectl -n demo get pods</code></pre>
+      <p>A <strong>brand new pod name</strong> appears in seconds.</p>
+      <div class="say">
+        <span class="lab">Say</span>
+        <p>"I declared 2 replicas. Deleting one made actual drop to 1, the ReplicaSet controller saw the mismatch and created a replacement — note the completely new name, because it's a new pod, not a repaired one."</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="num">4</div>
+    <h3>Self-healing: break a health check</h3>
+    <div class="body">
+      <p>Click <strong>"Break a pod's health check"</strong>, then:</p>
+      <pre><code>kubectl -n demo get pods -w</code></pre>
+      <p>After ~30 seconds <code>RESTARTS</code> goes <code>0 → 1</code>. <kbd>Ctrl+C</kbd>, then:</p>
+      <pre><code>kubectl -n demo describe pod &lt;that-pod&gt; | grep -i liveness</code></pre>
+      <div class="say">
+        <span class="lab">Say</span>
+        <p>"Different kind of healing. Same pod name, same IP — the kubelet restarted the container <em>inside</em> the pod. It waited for three consecutive failures, my <code>failureThreshold</code>, so a single blip never triggers a restart."</p>
+      </div>
+      <div class="warn">
+        <p><strong>Say the contrast out loud.</strong> Step 3 = ReplicaSet replacing a pod, from the control plane. Step 4 = kubelet restarting a container, on the node. Two different layers. This is the strongest point in your demo.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="num">5</div>
+    <h3>Autoscaling</h3>
+    <div class="body">
+      <p>Click <strong>"Drive CPU load"</strong>, then:</p>
+      <pre><code>kubectl -n demo get hpa -w</code></pre>
+      <p>Replicas climb <strong>2 → 4 → 6 → 8</strong> over about 75 seconds.</p>
+      <div class="say">
+        <span class="lab">Say</span>
+        <p>"Each pod requests 100 millicores and the target is 50% of the request. Under load each pod is pinned at its 250m limit — 250% of request — so the autoscaler adds pods until it hits my ceiling of 8, two at a time every 15 seconds."</p>
+      </div>
+      <p>Click <strong>Stop load</strong>, and mention scale-in waits out a 60-second stabilisation window so brief dips don't cause thrashing.</p>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="num">6</div>
+    <h3>Rolling update and rollback</h3>
+    <div class="body">
+      <p>Back at 2 pods, run:</p>
+      <pre><code>./scripts/06-demo-rollout.sh
+kubectl -n demo rollout history deploy/orders-api</code></pre>
+      <div class="say">
+        <span class="lab">Say — the single most important sentence</span>
+        <p>"The broken release never takes traffic. Because <code>maxUnavailable</code> is 0, Kubernetes won't remove a working pod until a new one is Ready — and the broken one never becomes Ready, so the rollout simply stalls with the old version still serving. A bad deploy becomes a stuck deploy instead of an outage."</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="num">7</div>
+    <h3>Show it's genuinely on AWS</h3>
+    <div class="body">
+      <p>Console <strong>on Mumbai</strong>: EKS → <code>eks-demo</code>; EC2 → Instances; EC2 → Load Balancers; ECR → images; CloudWatch → Container Insights; IAM → Roles (search <code>eksctl-eks-demo</code> to show your four roles).</p>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="num">8</div>
+    <h3>Close on cost and cleanup</h3>
+    <div class="body">
+      <div class="say">
+        <span class="lab">Say</span>
+        <p>"About $0.27 an hour — control plane, two nodes, NAT gateway and load balancer. Everything is tagged and <code>99-teardown.sh</code> deletes all of it, because the NAT gateway and load balancer keep billing until explicitly removed."</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>9 · "Why this and not that?"</h2>
+  <p>These are the questions you asked about. The pattern for every answer is the same: <strong>name the alternative, give the real trade-off, say when you'd choose differently.</strong> Never just say "it's better" — always say "better <em>for this</em>, because."</p>
+
+  <div class="qa">
+    <p class="q">Why Kubernetes at all? Why not just run Docker on an EC2 instance?</p>
+    <p>Docker on EC2 runs containers but gives you nothing when things go wrong — no restart on failure, no scaling, no safe deploys, no load balancing across copies. You'd write all of that yourself as scripts. Kubernetes provides it as a platform. The cost is real complexity, so for a single small service with no availability requirement, plain EC2 or App Runner would honestly be the better engineering choice.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Why EKS and not ECS?</p>
+    <p>ECS is AWS's own orchestrator — simpler, deeply integrated, and with no control-plane fee. EKS is standard Kubernetes: portable to any cloud or on-prem, with a huge ecosystem of tooling that assumes Kubernetes APIs. I chose EKS because the learning objective was Kubernetes, and because skills and manifests transfer. If I were optimising purely for cost and simplicity inside AWS, ECS on Fargate would be the sensible pick — it has no $0.10/hour control-plane charge.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Why a managed node group? Why not Fargate, or self-managed nodes?</p>
+    <p>Three options. <strong>Self-managed</strong> means I own the Auto Scaling group, AMI selection and upgrades — maximum control, maximum work. <strong>Fargate</strong> means no nodes at all, but you can't run DaemonSets, which would break the Container Insights agent, and it's more expensive for steady load. <strong>Managed node groups</strong> sit in between: AWS provisions and upgrades the nodes, drains them safely, and replaces unhealthy ones, while I still get real EC2 instances I can see and run DaemonSets on. For a demo where I need to show nodes and monitoring, that was the right middle.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Why a Deployment and not a StatefulSet or DaemonSet?</p>
+    <p>They answer different questions. A <strong>DaemonSet</strong> runs exactly one pod per node — right for agents like log collectors, wrong for a web API. A <strong>StatefulSet</strong> gives pods stable identities and persistent storage — needed for databases, where pod 0 is meaningfully different from pod 1. My service is stateless: any pod can serve any request and they're interchangeable, which is exactly what a Deployment is for.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Why a ClusterIP Service plus Ingress, rather than <code>type: LoadBalancer</code> or NodePort?</p>
+    <p><strong>NodePort</strong> opens a high port on every node — crude, and you still need something in front. <strong><code>type: LoadBalancer</code></strong> creates one network load balancer per Service at layer 4 — so ten services means ten load balancers and ten bills, with no path-based routing and no HTTP awareness. <strong>Ingress</strong> gives one ALB at layer 7 that can route by hostname and path to many services, terminate TLS in one place, and health-check on a real HTTP endpoint. For a single service it's roughly equivalent; it pays off the moment there's a second one.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Why an ALB and not an NLB?</p>
+    <p>An ALB is layer 7 — it understands HTTP, so it can route on paths, check health by requesting <code>/ready</code> and getting a 200, and later terminate HTTPS with an ACM certificate. An NLB is layer 4 — much faster, handles non-HTTP protocols, and gives static IPs, but it can only check that a TCP port is open, not that the app is actually healthy. My service is HTTP and I wanted real health checks, so ALB.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Why <code>target-type: ip</code> instead of <code>instance</code>?</p>
+    <p>With <code>instance</code> mode the ALB sends traffic to a NodePort on a node, and <code>kube-proxy</code> forwards it on — an extra hop, and the health check only tells you the node is up. With <code>ip</code> mode the ALB registers pod IPs directly, so traffic goes straight to the pod and the health check reflects that specific pod. This only works because the AWS VPC CNI gives pods real VPC addresses.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Why eksctl and not Terraform, or the console?</p>
+    <p>The console is out — it isn't reproducible and can't be code-reviewed or deleted cleanly. Between the other two: <strong>eksctl</strong> is purpose-built for EKS and generates CloudFormation, so it's still infrastructure as code, and it wires up the VPC, OIDC provider and IRSA roles from one short file. <strong>Terraform</strong> is cloud-agnostic with proper state management and planning, which matters when several people manage many environments. For a single cluster I wanted reproducible quickly, eksctl won; for a team running dev/stage/prod I'd use Terraform with remote state in S3.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Why scale on CPU and not memory or request count?</p>
+    <p>CPU is the resource my workload actually exhausts, and it's available from metrics-server with no extra infrastructure. Memory is a poor scaling signal for most apps because they don't release it when load drops, so you'd scale out and never scale back in. Requests-per-second is usually the <em>best</em> signal for a web service, but it needs custom metrics via Prometheus and the custom metrics adapter, which was more infrastructure than this project needed.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Why a rolling update rather than blue-green or canary?</p>
+    <p>Rolling is built in, needs no extra tooling, and costs nothing extra — with <code>maxUnavailable: 0</code> it's already safe. Its weakness is that two versions run simultaneously, which breaks if a release has an incompatible database migration. <strong>Blue-green</strong> stands up a complete second environment and switches at once — instant rollback, double the infrastructure. <strong>Canary</strong> sends a small percentage of real traffic to the new version first and is the safest, but needs Argo Rollouts or weighted target groups. Rolling was proportionate here.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Why a distroless image and not Alpine or Ubuntu?</p>
+    <p>My final image is a static Go binary on <code>distroless/static</code> — roughly 10 MB, with <strong>no shell and no package manager</strong>. If an attacker achieves code execution there's no <code>sh</code> to spawn and nothing to install. Ubuntu would be several hundred megabytes of packages I don't use, each a potential CVE. Alpine is small but still has a shell and busybox. The trade-off is debugging: I can't <code>kubectl exec</code> into a shell, so I rely on logs and ephemeral debug containers.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Why are nodes in private subnets?</p>
+    <p>Nodes have no public IP, so nothing on the internet can reach them directly. Inbound traffic arrives only through the ALB, which sits in the public subnets. Outbound — pulling images from ECR, reaching the AWS APIs — goes through a NAT gateway. That shrinks the attack surface to exactly one controlled entry point.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Why only one NAT gateway?</p>
+    <p>Cost. A NAT gateway is about $0.056/hour plus data, and one per AZ would nearly double my networking bill for a demo. I accepted the trade-off knowingly: it's a single point of failure, so if that AZ goes down, nodes in the other AZ lose outbound internet. In production I'd set <code>nat.gateway: HighlyAvailable</code> for one per zone.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Why a PodDisruptionBudget? Doesn't the ReplicaSet already protect me?</p>
+    <p>They cover different events. The ReplicaSet handles <em>involuntary</em> disruption — a crash, a dead node. A PDB protects against <em>voluntary</em> disruption, like draining a node during a cluster upgrade. Mine says <code>minAvailable: 1</code>, so a drain will not evict my last running pod; it waits instead. Without it, an upgrade could briefly take every replica down at once.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Why set both requests and limits? Why those numbers?</p>
+    <p>The <strong>request</strong> is a reservation: the scheduler uses it to decide which node has room, and the HPA uses it as the denominator for its percentage — without a request, the HPA cannot compute utilisation at all. The <strong>limit</strong> is a ceiling: exceed it on CPU and you're throttled; exceed it on memory and the container is killed with OOMKilled. I set 100m request and 250m limit so a pod can burst to 2.5× its reservation, which is what makes the autoscaler react decisively during the demo.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Why <code>t3.medium</code>, and why only two nodes?</p>
+    <p>Two nodes is the minimum that demonstrates multi-AZ spread — one node proves nothing about availability. <code>t3.medium</code> gives 2 vCPU and 4 GB, enough to host 8 pods at 100m each with room for system components, at about $0.045/hour. Anything smaller would make the 8-replica ceiling unreachable; anything larger would be paying for idle capacity.</p>
+  </div>
+</section>
+
+<section>
+  <h2>10 · Other questions you'll be asked</h2>
+
+  <div class="qa">
+    <p class="q">Liveness versus readiness probe?</p>
+    <p>Readiness answers "can this pod serve traffic right now?" — failing removes it from the load balancer but does <em>not</em> restart it. Liveness answers "is this pod broken beyond recovery?" — failing restarts the container. Readiness makes rolling updates safe; liveness provides self-healing. There's also a <strong>startup probe</strong>, which delays the other two for slow-booting apps so a long startup isn't mistaken for a failure.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">What if readiness and liveness were the same endpoint?</p>
+    <p>A dangerous setup. If the app is briefly overloaded, readiness fails — correct, stop sending traffic. But if liveness uses the same check it also fails, and the pod gets restarted, losing in-flight work and making the overload worse. The standard advice is a liveness check that only fails when the process is genuinely unrecoverable.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">How does the HPA calculate the replica count?</p>
+    <p><code>desired = ceil(current × currentUtilisation ÷ target)</code>, re-evaluated every 15 seconds. With 2 pods at 250% against a 50% target that's <code>ceil(2 × 250 ÷ 50) = 10</code>, capped to my maximum of 8. Utilisation is a percentage of the <em>request</em>, which is why requests are mandatory.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">HPA versus Cluster Autoscaler versus VPA?</p>
+    <p>The <strong>HPA</strong> adds more pods. The <strong>Cluster Autoscaler</strong> (or Karpenter) adds more nodes when pods can't be scheduled for lack of capacity. The <strong>VPA</strong> changes an individual pod's requests and limits — it makes pods bigger rather than more numerous, and shouldn't be used on CPU at the same time as an HPA, since they'd fight. I run only the HPA, which is why my ceiling is 8 — that's what fits on two nodes.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">How does rollback actually work? Is the image rebuilt?</p>
+    <p>No, nothing is rebuilt. Every change to the pod template creates a new ReplicaSet, and old ones are retained scaled to zero, up to <code>revisionHistoryLimit</code>. <code>rollout undo</code> scales the previous ReplicaSet back up and the current one down. The old image is often still cached on the node, which is why rollback is near-instant.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">What actually happens, in order, during a rolling update?</p>
+    <p>A new ReplicaSet is created and scaled to 1 — that's <code>maxSurge: 1</code>, so I briefly have 3 pods. The new pod starts and must pass its readiness probe before anything else happens. Once Ready it joins the Service endpoints and the ALB target group. Only then does the old pod get a SIGTERM, drain in-flight requests, and exit. Repeat until all pods are new. Because <code>maxUnavailable</code> is 0, capacity never drops below 2.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">What is graceful shutdown and why does it matter?</p>
+    <p>When a pod is removed Kubernetes sends SIGTERM and waits up to <code>terminationGracePeriodSeconds</code> — 30 in my case — before SIGKILL. My Go app catches SIGTERM and stops accepting new connections while finishing in-flight ones. Without that, every rolling update would drop the requests that were mid-flight.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">What is a namespace actually for?</p>
+    <p>Scoping. Names only need to be unique within a namespace; RBAC rules are mostly namespaced; resource quotas and Pod Security Admission apply per namespace. Mine, <code>demo</code>, enforces the <code>restricted</code> pod security standard — which is why pods must run as non-root with no privilege escalation and all capabilities dropped.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">What is Container Insights giving you?</p>
+    <p>A CloudWatch agent runs as a DaemonSet — one pod per node — collecting CPU, memory, network and disk metrics at cluster, node, pod and container level, plus container logs. It's the same data <code>kubectl top</code> shows, but retained, graphable and alertable.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">Did anything break while building this?</p>
+    <p>Two things, and the debugging is the interesting part. First, my setup script installed metrics-server from the upstream manifest, but EKS 1.33+ ships it as a managed add-on — the apply collided and broke the metrics API, so the HPA showed <code>&lt;unknown&gt;</code> indefinitely. Second, a rolling update silently refused to roll: <code>kubectl get rs</code> showed the new ReplicaSet at <strong>DESIRED 1, CURRENT 0</strong>, meaning the pod was never created, so it was an <em>admission</em> failure rather than a scheduling one. <code>describe</code> revealed the Container Insights add-on injecting an instrumentation container that violated my own <code>restricted</code> pod security policy — two of my own features fighting each other.</p>
+  </div>
+
+  <div class="qa">
+    <p class="q">What would you change for production?</p>
+    <p>Terraform with remote state; HTTPS with an ACM certificate; a NAT gateway per AZ; Karpenter for node autoscaling; GitOps with Argo CD instead of pushing from CI; network policies to restrict pod-to-pod traffic; CloudWatch alarms wired to a real on-call channel; and I'd disable the demo endpoints that deliberately break pods.</p>
+  </div>
+</section>
+
+<section>
+  <h2>11 · If something breaks</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Symptom</th><th>Do this</th></tr></thead>
+    <tbody>
+      <tr><td>Console looks empty</td><td>Region picker, top right → <strong>Asia Pacific (Mumbai)</strong>. Almost always the problem.</td></tr>
+      <tr><td>HPA shows <code>&lt;unknown&gt;</code></td><td><code>kubectl top nodes</code>. If it errors: <code>aws eks update-addon --cluster-name eks-demo --addon-name metrics-server --region ap-south-1 --resolve-conflicts OVERWRITE</code>, wait a minute.</td></tr>
+      <tr><td>Website won't load</td><td><code>kubectl -n demo get ingress</code> — check it still has an ADDRESS. Fall back to <code>kubectl -n demo port-forward svc/orders-api 8080:80</code> and use <code>localhost:8080</code>.</td></tr>
+      <tr><td>A pod won't start</td><td><code>kubectl -n demo describe pod &lt;name&gt;</code> and read the <strong>Events</strong> at the bottom. The real reason is always there.</td></tr>
+      <tr><td>A rollout hangs</td><td><code>kubectl -n demo get rs</code>. CURRENT 0 with DESIRED 1 means admission rejected it — <code>describe</code> the <em>ReplicaSet</em>, not the pod.</td></tr>
+      <tr><td>Dashboard buttons do nothing</td><td>Use the scripts: <code>./scripts/04-demo-self-healing.sh</code>, <code>./scripts/05-demo-hpa.sh</code>. Your saved evidence in <code>docs/</code> stands on its own.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="warn">
+    <p><strong>After the viva, run <code>./scripts/99-teardown.sh</code>.</strong> ~15 minutes. Then check in the Mumbai console that EC2 → Load Balancers, VPC → NAT Gateways and Elastic IPs are empty — a leftover load balancer blocks VPC deletion and keeps charging.</p>
+  </div>
+</section>
+
+<section>
+  <h2>The four sentences to memorise</h2>
+  <ol>
+    <li><strong>Reconciliation.</strong> "I declare desired state; controllers continuously compare it to actual state and correct the difference."</li>
+    <li><strong>Two layers of healing.</strong> "The ReplicaSet replaces missing pods from the control plane; the kubelet restarts broken containers on the node."</li>
+    <li><strong>Stable addressing.</strong> "DNS resolves to the Service's fixed ClusterIP; an EndpointSlice tracks the changing pod IPs underneath, and kube-proxy translates between them."</li>
+    <li><strong>Safe deploys.</strong> "With <code>maxUnavailable: 0</code> and a readiness probe, a bad release stalls instead of causing an outage."</li>
+  </ol>
+  <p>Understand those four and you can reason your way through most questions you haven't prepared for. And for any "why this, not that?" — name the alternative, give the honest trade-off, then say when you'd choose differently. That answer is always stronger than claiming your choice was simply the best.</p>
+</section>
+
+</div>
