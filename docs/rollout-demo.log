@@ -1,0 +1,44 @@
+>> Background curl loop so you can SEE versions switch with zero errors
+
+== Step 1: rolling update v1 -> v2 ==
+deployment.apps/orders-api image updated
+deployment.apps/orders-api annotated
+Waiting for deployment "orders-api" rollout to finish: 0 out of 2 new replicas have been updated...
+error: deployment "orders-api" exceeded its progress deadline
+deployment.apps/orders-api 
+REVISION  CHANGE-CAUSE
+1         initial deploy v1
+2         update to v2
+
+NAME                    DESIRED   CURRENT   READY   AGE
+orders-api-698c55dff4   1         0         0       2m1s
+orders-api-85b85f7bc6   2         2         2       25m
+
+== Step 2: ship a BAD release (readiness always fails) ==
+deployment.apps/orders-api env updated
+deployment.apps/orders-api annotated
+Waiting for deployment "orders-api" rollout to finish: 0 out of 2 new replicas have been updated...
+error: timed out waiting for the condition
+!! Rollout stuck as expected - maxUnavailable=0 keeps old v2 pods serving
+NAME                          READY   STATUS    RESTARTS      AGE
+orders-api-85b85f7bc6-pbnpp   1/1     Running   0             26m
+orders-api-85b85f7bc6-wlsv8   1/1     Running   1 (17m ago)   26m
+
+== Step 3: rollback ==
+deployment.apps/orders-api rolled back
+Waiting for deployment "orders-api" rollout to finish: 0 out of 2 new replicas have been updated...
+error: deployment "orders-api" exceeded its progress deadline
+deployment.apps/orders-api 
+REVISION  CHANGE-CAUSE
+1         initial deploy v1
+3         bad release: readiness broken
+4         update to v2
+
+
+== (Optional) roll all the way back to revision 1 (v1): kubectl -n demo rollout undo deploy/orders-api --to-revision=1
+
+Traffic during the whole demo (counts per response):
+ 421 "version":"v1"
+./scripts/06-demo-rollout.sh: line 35: 16994 Terminated: 15          ( while true; do
+    curl -s -m 2 "http://$ALB/api/info" | grep -o '"version":"[^"]*"' || echo "REQUEST FAILED"; sleep 0.5;
+done ) > rollout-traffic.log 2>&1

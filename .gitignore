@@ -1,3 +1,6 @@
 *.log
 .env
 kubeconfig*
+
+# Demo evidence under docs/ is a deliverable, so it is tracked on purpose.
+!docs/*.log

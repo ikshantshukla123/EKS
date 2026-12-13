@@ -1,0 +1,94 @@
+HPA scaling evidence - Sun Dec 13 22:06:50 IST 2026
+cluster=eks-demo region=ap-south-1 namespace=demo app=orders-api
+
+== HPA spec ==
+min=2 max=8 targetCPU=50%
+== Baseline ==
+22:06:51  orders-api   Deployment/orders-api   cpu: 251%/50%   2     8     8     16m
+NAME                          CPU(cores)   MEMORY(bytes)   
+orders-api-85b85f7bc6-8dfdq   251m         1Mi             
+orders-api-85b85f7bc6-b8cpk   250m         1Mi             
+orders-api-85b85f7bc6-gg9v6   252m         1Mi             
+orders-api-85b85f7bc6-n49cw   251m         1Mi             
+orders-api-85b85f7bc6-pbnpp   251m         7Mi             
+orders-api-85b85f7bc6-rz2wj   175m         1Mi             
+orders-api-85b85f7bc6-wlsv8   251m         5Mi             
+orders-api-85b85f7bc6-xmhn6   250m         2Mi             
+>> Starting coordinated CPU load for 240s
+{"coordinator":"orders-api-85b85f7bc6-pbnpp","seconds":240,"started":true}
+== Scale-up (3 min) ==
+22:06:52  orders-api   Deployment/orders-api   cpu: 251%/50%   2     8     8     16m
+22:07:03  orders-api   Deployment/orders-api   cpu: 250%/50%   2     8     8     17m
+22:07:13  orders-api   Deployment/orders-api   cpu: 250%/50%   2     8     8     17m
+22:07:24  orders-api   Deployment/orders-api   cpu: 250%/50%   2     8     8     17m
+22:07:34  orders-api   Deployment/orders-api   cpu: 250%/50%   2     8     8     17m
+22:07:44  orders-api   Deployment/orders-api   cpu: 250%/50%   2     8     8     17m
+22:07:55  orders-api   Deployment/orders-api   cpu: 250%/50%   2     8     8     17m
+22:08:05  orders-api   Deployment/orders-api   cpu: 250%/50%   2     8     8     18m
+22:08:16  orders-api   Deployment/orders-api   cpu: 250%/50%   2     8     8     18m
+22:08:27  orders-api   Deployment/orders-api   cpu: 249%/50%   2     8     8     18m
+22:08:38  orders-api   Deployment/orders-api   cpu: 249%/50%   2     8     8     18m
+22:08:49  orders-api   Deployment/orders-api   cpu: 250%/50%   2     8     8     18m
+22:08:59  orders-api   Deployment/orders-api   cpu: 250%/50%   2     8     8     19m
+22:09:10  orders-api   Deployment/orders-api   cpu: 250%/50%   2     8     8     19m
+22:09:20  orders-api   Deployment/orders-api   cpu: 250%/50%   2     8     8     19m
+22:09:31  orders-api   Deployment/orders-api   cpu: 249%/50%   2     8     8     19m
+22:09:41  orders-api   Deployment/orders-api   cpu: 249%/50%   2     8     8     19m
+22:09:52  orders-api   Deployment/orders-api   cpu: 250%/50%   2     8     8     19m
+== Pod placement under load ==
+NAME                          READY   STATUS    RESTARTS      AGE     IP              NODE                                          NOMINATED NODE   READINESS GATES
+orders-api-85b85f7bc6-8dfdq   1/1     Running   0             4m6s    10.20.110.72    ip-10-20-120-22.ap-south-1.compute.internal   <none>           <none>
+orders-api-85b85f7bc6-b8cpk   1/1     Running   0             3m51s   10.20.105.72    ip-10-20-120-22.ap-south-1.compute.internal   <none>           <none>
+orders-api-85b85f7bc6-gg9v6   1/1     Running   0             4m6s    10.20.176.195   ip-10-20-184-81.ap-south-1.compute.internal   <none>           <none>
+orders-api-85b85f7bc6-n49cw   1/1     Running   0             3m36s   10.20.161.159   ip-10-20-184-81.ap-south-1.compute.internal   <none>           <none>
+orders-api-85b85f7bc6-pbnpp   1/1     Running   0             20m     10.20.181.50    ip-10-20-184-81.ap-south-1.compute.internal   <none>           <none>
+orders-api-85b85f7bc6-rz2wj   1/1     Running   0             3m36s   10.20.106.18    ip-10-20-120-22.ap-south-1.compute.internal   <none>           <none>
+orders-api-85b85f7bc6-wlsv8   1/1     Running   1 (11m ago)   20m     10.20.116.100   ip-10-20-120-22.ap-south-1.compute.internal   <none>           <none>
+orders-api-85b85f7bc6-xmhn6   1/1     Running   0             3m51s   10.20.181.195   ip-10-20-184-81.ap-south-1.compute.internal   <none>           <none>
+NAME                          CPU(cores)   MEMORY(bytes)   
+orders-api-85b85f7bc6-8dfdq   250m         2Mi             
+orders-api-85b85f7bc6-b8cpk   250m         2Mi             
+orders-api-85b85f7bc6-gg9v6   250m         2Mi             
+orders-api-85b85f7bc6-n49cw   252m         3Mi             
+orders-api-85b85f7bc6-pbnpp   251m         8Mi             
+orders-api-85b85f7bc6-rz2wj   251m         2Mi             
+orders-api-85b85f7bc6-wlsv8   251m         5Mi             
+orders-api-85b85f7bc6-xmhn6   250m         2Mi             
+  ScalingLimited  True    TooManyReplicas   the desired replica count is more than the maximum replica count
+  ScaledToZero    False   NotScaledToZero   the HPA controller did not scale the workload to zero
+Events:
+  Type     Reason                        Age                From                       Message
+  ----     ------                        ----               ----                       -------
+  Warning  FailedGetResourceMetric       19m (x2 over 20m)  horizontal-pod-autoscaler  failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Warning  FailedComputeMetricsReplicas  19m (x2 over 20m)  horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Warning  FailedGetResourceMetric       19m                horizontal-pod-autoscaler  failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+  Warning  FailedComputeMetricsReplicas  19m                horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+  Normal   SuccessfulRescale             4m8s               horizontal-pod-autoscaler  New size: 4; reason: cpu resource utilization (percentage of request) above target
+  Normal   SuccessfulRescale             3m52s              horizontal-pod-autoscaler  New size: 6; reason: cpu resource utilization (percentage of request) above target
+  Normal   SuccessfulRescale             3m37s              horizontal-pod-autoscaler  New size: 8; reason: cpu resource utilization (percentage of request) above target
+>> Stopping load
+{"stopped":true}
+== Scale-down (3 min) ==
+22:10:05  orders-api   Deployment/orders-api   cpu: 250%/50%   2     8     8     20m
+22:10:16  orders-api   Deployment/orders-api   cpu: 250%/50%   2     8     8     20m
+22:10:26  orders-api   Deployment/orders-api   cpu: 250%/50%   2     8     8     20m
+22:10:37  orders-api   Deployment/orders-api   cpu: 185%/50%   2     8     8     20m
+22:10:47  orders-api   Deployment/orders-api   cpu: 211%/50%   2     8     8     20m
+22:10:58  orders-api   Deployment/orders-api   cpu: 221%/50%   2     8     8     21m
+22:11:08  orders-api   Deployment/orders-api   cpu: 221%/50%   2     8     8     21m
+22:11:19  orders-api   Deployment/orders-api   cpu: 169%/50%   2     8     8     21m
+22:11:29  orders-api   Deployment/orders-api   cpu: 27%/50%   2     8     8     21m
+22:11:40  orders-api   Deployment/orders-api   cpu: 27%/50%   2     8     8     21m
+22:11:50  orders-api   Deployment/orders-api   cpu: 2%/50%   2     8     8     21m
+22:12:01  orders-api   Deployment/orders-api   cpu: 2%/50%   2     8     8     22m
+22:12:11  orders-api   Deployment/orders-api   cpu: 2%/50%   2     8     8     22m
+22:12:22  orders-api   Deployment/orders-api   cpu: 2%/50%   2     8     8     22m
+22:12:32  orders-api   Deployment/orders-api   cpu: 3%/50%   2     8     5     22m
+22:12:43  orders-api   Deployment/orders-api   cpu: 3%/50%   2     8     5     22m
+22:12:53  orders-api   Deployment/orders-api   cpu: 2%/50%   2     8     2     22m
+22:13:03  orders-api   Deployment/orders-api   cpu: 3%/50%   2     8     2     23m
+== Final ==
+22:13:14  orders-api   Deployment/orders-api   cpu: 4%/50%   2     8     2     23m
+NAME                          READY   STATUS    RESTARTS      AGE   IP              NODE                                          NOMINATED NODE   READINESS GATES
+orders-api-85b85f7bc6-pbnpp   1/1     Running   0             23m   10.20.181.50    ip-10-20-184-81.ap-south-1.compute.internal   <none>           <none>
+orders-api-85b85f7bc6-wlsv8   1/1     Running   1 (14m ago)   23m   10.20.116.100   ip-10-20-120-22.ap-south-1.compute.internal   <none>           <none>
