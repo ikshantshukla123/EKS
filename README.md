@@ -7,6 +7,8 @@ The service also serves a **live cluster board** at `/`, so the behaviour being 
 **Services used:** EKS, ECR, EC2 (managed node group), VPC, IAM (IRSA), Elastic Load Balancing (ALB), CloudWatch Container Insights
 **Tools used:** kubectl, eksctl, Docker, Helm, Git, GitHub Actions
 
+Who built what, why each service was picked over its alternative, and what broke along the way: [PROOF_OF_WORK.md](PROOF_OF_WORK.md).
+
 ---
 
 ## 1. Problem statement (What we are solving)
@@ -102,7 +104,7 @@ cluster/cluster.yaml  eksctl ClusterConfig (VPC, node group, OIDC, IRSA, logging
 k8s/                Namespace, Deployment (probes, resources), Service, Ingress, HPA, PDB, RBAC
 scripts/            00 check tools → 01 cluster → 02 build/push → 03 deploy → 04/05/06 demos → 99 teardown
 .github/workflows/  CI/CD: test → build → push ECR → rolling deploy → auto-rollback
-VIVA_NOTES.md       Likely questions with short answers
+PROOF_OF_WORK.md    Contribution split, service choices vs alternatives, challenges hit and fixed
 ```
 
 ## 5. Prerequisites
