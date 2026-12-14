@@ -9,7 +9,7 @@ The service also serves a **live cluster board** at `/`, so the behaviour being 
 
 ---
 
-## 1. Problem statement
+## 1. Problem statement (What we are solving)
 The platform team wants to evaluate Kubernetes on AWS. The requirement is to run a containerized service that:
 - restarts or replaces unhealthy pods automatically (self-healing),
 - scales out under load and back in when idle (HPA),
