@@ -18,33 +18,69 @@ The platform team wants to evaluate Kubernetes on AWS. The requirement is to run
 - ships new versions with no downtime and can be rolled back with one command,
 - is reproducible from code (not set up by clicking in the console) and can be torn down cleanly.
 
+| # | Requirement | How it is met | Evidence |
+|---|---|---|---|
+| R1 | Self-healing | Liveness probe → kubelet restarts the container; ReplicaSet replaces a deleted pod; managed node group replaces a failed node | `docs/self-healing-evidence.log` |
+| R2 | Scales with load | HPA on CPU, 2–8 replicas at a 50% target of the CPU request | `docs/hpa-evidence.log` |
+| R3 | No-downtime releases with rollback | RollingUpdate with `maxSurge 1 / maxUnavailable 0` plus readiness gating; `kubectl rollout undo` | `docs/rollout-demo.log`, `docs/rollout-traffic-sample.log` |
+| R4 | Reproducible from code, torn down cleanly | eksctl ClusterConfig → CloudFormation, manifests in `k8s/`, scripts `00`–`08`, CI pipeline; `99-teardown.sh` deletes everything | `cluster/cluster.yaml`, `.github/workflows/deploy.yml` |
+
 ## 2. Architecture
 
 ```mermaid
 flowchart LR
-  U[User / curl] -->|HTTP :80| ALB[Application Load Balancer<br/>public subnets, multi-AZ]
-  subgraph VPC 10.20.0.0/16
-    ALB -->|target-type ip| P1
-    ALB --> P2
-    subgraph AZ-a [AZ ap-south-1a - private subnet]
-      N1[EC2 t3.medium node] --- P1[orders-api pod]
+  U["User / browser / curl"] -->|"HTTP :80"| IGW
+
+  subgraph VPC["VPC 10.20.0.0/16 — region ap-south-1"]
+    subgraph PUB["Public subnets (one per AZ) — 10.20.0.0/19 · .32.0/19 · .64.0/19"]
+      IGW["Internet Gateway"] --> ALB["Application Load Balancer<br/>internet-facing, multi-AZ"]
+      NAT["NAT Gateway<br/>single, in ap-south-1a"]
     end
-    subgraph AZ-b [AZ ap-south-1c - private subnet]
-      N2[EC2 t3.medium node] --- P2[orders-api pod]
+    subgraph AZA["Private subnet 10.20.160.0/19 — ap-south-1a"]
+      N1["EC2 t3.medium node<br/>no public IP"] --- P1["orders-api pod"]
     end
-    NAT[NAT Gateway] 
+    subgraph AZC["Private subnet 10.20.96.0/19 — ap-south-1c"]
+      N2["EC2 t3.medium node<br/>no public IP"] --- P2["orders-api pod"]
+    end
   end
-  CP[EKS control plane<br/>AWS managed, multi-AZ] --> N1 & N2
-  P1 & P2 -.read-only RBAC.-> CP
-  N1 & N2 -->|pull image via NAT| ECR[(Amazon ECR<br/>scan on push)]
-  N1 & N2 -->|metrics + logs| CW[CloudWatch<br/>Container Insights]
-  HPA[HPA + metrics-server] -.scales.-> P1 & P2
-  LBC[AWS LB Controller<br/>IRSA role] -.creates.-> ALB
+
+  ALB -->|"target-type: ip<br/>straight to pod IP:8080"| P1
+  ALB --> P2
+  N1 & N2 -->|"all egress"| NAT
+  NAT --> ECR[("Amazon ECR<br/>image pull, scan on push")]
+  NAT --> CW["CloudWatch<br/>Container Insights"]
+  CP["EKS control plane<br/>AWS-managed, 3 AZs"] --> N1 & N2
+  P1 & P2 -.->|"read-only RBAC<br/>(the live dashboard)"| CP
+  HPA["HPA + metrics-server"] -.->|"scales 2-8"| P1 & P2
+  LBC["AWS LB Controller<br/>IRSA role"] -.->|"creates / updates"| ALB
 ```
+
+| Layer | Where it runs | Why there |
+|---|---|---|
+| ALB, NAT, Internet Gateway | **Public** subnets, one per AZ | The ALB needs a public IP to accept internet traffic; the NAT needs one to reach the internet on behalf of private nodes |
+| EC2 worker nodes and pods | **Private** subnets, `ap-south-1a` and `ap-south-1c` | No public IP, so nothing can reach a node directly. Inbound arrives only via the ALB |
+| EKS control plane | AWS-managed, spread over 3 AZs | AWS runs and patches it; it survives an AZ loss on its own |
+
+eksctl created public **and** private subnets in all three AZs (`1a`, `1b`, `1c`). The node group uses `1a` and `1c`; the `1b` pair stays empty and is there for growth.
 
 The dotted line back to the control plane is the dashboard: each pod reads pods, nodes, the Deployment and the HPA through a read-only service account, which is how the board renders live state.
 
 **How a request flows:** client → ALB (public subnets) → pod IP directly (VPC CNI, `target-type: ip`) → container port 8080. Nodes sit in **private subnets** and reach ECR and the internet through the NAT gateway.
+
+### High availability and scalability decisions
+
+| Decision | Setting | Why | Limit of it |
+|---|---|---|---|
+| Spread pods over AZs | `topologySpreadConstraints`, `maxSkew: 1` on `topology.kubernetes.io/zone` | One AZ failing leaves half the pods serving instead of all of them | `whenUnsatisfiable: ScheduleAnyway` — spread is preferred, not enforced, so a scale-up never blocks on it |
+| Never drop below desired capacity | `maxSurge: 1`, `maxUnavailable: 0` | A new pod must pass readiness before an old one is removed, so a release cannot reduce serving capacity | Rollouts are slower, and two versions run side by side briefly |
+| Survive node drains | PodDisruptionBudget `minAvailable: 1` | A node upgrade or drain cannot evict the last pod | With 2 replicas it permits only one voluntary eviction at a time |
+| Scale on demand | HPA, 2–8 replicas, 50% CPU of request, `scaleUp` 2 pods / 15s | Minimum 2 means a replica loss is never an outage; the ceiling of 8 fits on two t3.mediums at 100m requests | CPU only. Latency or queue depth would need custom metrics |
+| Hold steady when idle | 60s scale-in stabilisation window | Stops the autoscaler flapping on brief dips | Scale-in lags the drop in load by about a minute |
+| Replace failed nodes | Managed node group, min 2 / max 4 | The ASG notices an unhealthy EC2 instance and replaces it without us | Node *count* does not grow with pending pods — that needs Cluster Autoscaler or Karpenter |
+| Route only to healthy pods | ALB health check on `/ready`, `target-type: ip` | A pod that stops passing readiness is pulled from the target group within seconds | Registration lags pod readiness by a few seconds, which is the cause of the 2 failed requests in our traffic log |
+| Keep the control plane out of scope | EKS managed control plane | Replicated across 3 AZs and patched by AWS | Costs $0.10/hr |
+
+**The one deliberate single point of failure** is the single NAT gateway. If `ap-south-1a` fails, pods in `1c` keep serving traffic through the ALB but lose outbound internet, so image pulls and CloudWatch shipping stop. Production fix: `nat.gateway: HighlyAvailable`, one per AZ.
 
 ### Mapping to the Well-Architected pillars
 | Pillar | What this project does |
